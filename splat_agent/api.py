@@ -665,9 +665,10 @@ async function uploadPhotos(){
   if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
   lastContext={kept:j.kept,rejected:j.rejected,centre:j.centre};
   let html='<p>✅ <b>'+j.kept+' photos kept, '+j.rejected+' rejected.</b></p>';
-  if(j.centre)window._centre={lat:j.centre.lat,lon:j.centre.lon,name:'Uploaded capture'};
+  if(j.centre){window._centre={lat:j.centre.lat,lon:j.centre.lon,name:'Uploaded capture'};
    html+='<p>📍 Capture centre (EXIF GPS): '+j.centre.lat+', '+j.centre.lon+
-   ' <button onclick="preset(window._centre.lat,window._centre.lon,window._centre.name)">Build twin of this place</button></p>';
+   ' <button onclick="preset(window._centre.lat,window._centre.lon,window._centre.name)">Build twin of this place</button></p>';}
+  else html+='<p>📍 No GPS in photo EXIF — pick the place on the map above to build its twin.</p>';
   html+='<p>🧠 '+esc(j.ai_summary)+'</p>';
   html+=j.decisions.map(d=>'<div class=job><b>'+esc(d.agent)+' Agent:</b> '+esc(d.decision)+'</div>').join('');
   html+='<p><b>Next step:</b> '+esc(j.next_step)+'</p>';
