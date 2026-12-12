@@ -239,8 +239,9 @@ def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
         Image.fromarray(dem.astype(np.float32), mode="F").resize(
             (grid, grid), Image.BILINEAR), dtype=np.float64)
     from PIL import ImageEnhance
-    colours = np.asarray(ImageEnhance.Color(
-        satellite.resize((grid, grid), Image.BILINEAR)).enhance(1.3))
+    colours = np.asarray(ImageEnhance.Brightness(ImageEnhance.Color(
+        satellite.resize((grid, grid), Image.BILINEAR)).enhance(1.45)
+        ).enhance(1.10))
     elev_min = float(dem.min())
     points: list[tuple[float, float, float, int, int, int]] = []
     for row in range(grid):
