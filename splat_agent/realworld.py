@@ -339,79 +339,111 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
                       out_path: Path, title: str,
                       buildings: list[dict] | None = None,
                       bbox: dict | None = None) -> None:
-    """3D preview: satellite-draped terrain + solid building blocks."""
+    """3D preview image of the same point model the viewer opens:
+    satellite-coloured terrain points + solid building blocks."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from PIL import ImageEnhance
 
-    grid = 128
+    grid = 150
     dem_small = np.asarray(
         Image.fromarray(dem.astype(np.float32), mode="F").resize(
             (grid, grid), Image.BILINEAR), dtype=np.float64)
-    colours = np.asarray(satellite.resize((grid, grid), Image.BILINEAR),
-                         dtype=np.float64) / 255.0
-    yy, xx = np.mgrid[0:grid, 0:grid]
-    # Metres -> grid units at REAL scale (same as the PLY model).
+    colours = np.asarray(ImageEnhance.Color(
+        satellite.resize((grid, grid), Image.BILINEAR)).enhance(1.25),
+        dtype=np.float64) / 255.0
     if bbox:
-        lat_mid0 = (bbox["north"] + bbox["south"]) / 2
-        width0 = (bbox["east"] - bbox["west"]) * 111_320 * math.cos(
-            math.radians(lat_mid0))
-        zscale = grid / max(width0, 1.0)
-    else:
-        zscale = 0.4
-    zsurf = (dem_small - dem_small.min()) * zscale
-    fig = plt.figure(figsize=(10, 7))
-    ax = fig.add_subplot(111, projection="3d")
-    ax.plot_surface(xx, yy, zsurf, facecolors=colours,
-                    rstride=1, cstride=1, linewidth=0, antialiased=False,
-                    shade=False)
-    ax.set_title(title, fontsize=11)
-    ax.set_xlabel("west → east")
-    ax.set_ylabel("north → south")
-    ax.set_zlabel("elevation (m)")
-    if buildings and bbox:
-        from mpl_toolkits.mplot3d.art3d import Poly3DCollection
         lat_mid = (bbox["north"] + bbox["south"]) / 2
         width_m = (bbox["east"] - bbox["west"]) * 111_320 * math.cos(
             math.radians(lat_mid))
-        depth_m = (bbox["north"] - bbox["south"]) * 111_320
-        faces, face_colours = [], []
-        palette = [(0.85, 0.80, 0.70), (0.78, 0.80, 0.85),
-                   (0.88, 0.76, 0.64), (0.72, 0.78, 0.74)]
-        for idx, building in enumerate(buildings[:500]):
+    else:
+        width_m = 850.0
+    zscale = grid / max(width_m, 1.0)  # real heights, grid units
+    yy, xx = np.mgrid[0:grid, 0:grid]
+    z = (dem_small - dem_small.min()) * zscale
+    fig = plt.figure(figsize=(10, 7))
+    ax = fig.add_subplot(111, projection="3d")
+    terrain_pts = (xx.ravel(), yy.ravel(), z.ravel(),
+                   colours.reshape(-1, 3))
+    if buildings and bbox:
+        wall_palette = [(0.91, 0.88, 0.80), (0.85, 0.83, 0.78),
+                        (0.78, 0.82, 0.85), (0.89, 0.82, 0.72)]
+        roof_palette = [(0.69, 0.36, 0.26), (0.48, 0.52, 0.58),
+                        (0.60, 0.40, 0.30), (0.38, 0.44, 0.51)]
+        bx, by, bz, bc = [], [], [], []
+        for idx, building in enumerate(buildings[:600]):
+            footprint = building["footprint"]
+            if len(footprint) < 3:
+                continue
+            # Minimum visible height in the preview IMAGE only; the
+            # downloadable model keeps exact real heights.
+            height = max(building["height_m"] * zscale, grid * 0.05)
             pts = []
-            for lon, lat in building["footprint"]:
+            for lon, lat in footprint:
                 fx = (lon - bbox["west"]) / (bbox["east"] - bbox["west"])
                 fy = (bbox["north"] - lat) / (bbox["north"] - bbox["south"])
-                col = min(max(int(fx * (grid - 1)), 0), grid - 1)
-                row = min(max(int(fy * (grid - 1)), 0), grid - 1)
-                pts.append((fx * grid, fy * grid,
-                            float(zsurf[row, col])))
-            if len(pts) < 3:
-                continue
-            base_z = sum(pt[2] for pt in pts) / len(pts)
-            top = [(x, y, base_z + building["height_m"] * zscale) for x, y, _ in pts]
-            faces.append(top)
-            face_colours.append((0.62, 0.36, 0.26, 1.0))
-            for a, b in zip(pts, pts[1:] + pts[:1]):
-                faces.append([(a[0], a[1], base_z), (b[0], b[1], base_z),
-                              (b[0], b[1], base_z + building["height_m"] * zscale),
-                              (a[0], a[1], base_z + building["height_m"] * zscale)])
-                face_colours.append((*palette[idx % len(palette)], 1.0))
-        if faces:
-            ax.add_collection3d(Poly3DCollection(
-                faces, facecolors=face_colours, linewidths=0.05,
-                edgecolors=(0.2, 0.2, 0.2, 0.25)))
+                pts.append((fx * grid, fy * grid))
+            cx = sum(p[0] for p in pts) / len(pts)
+            cy = sum(p[1] for p in pts) / len(pts)
+            col = min(max(int(cx), 0), grid - 1)
+            row = min(max(int(cy), 0), grid - 1)
+            base = float(z[row, col])
+            # Roof fill + walls as dense points.
+            xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+            step = max(grid / 220, 0.6)
+            gx = min(xs)
+            while gx <= max(xs):
+                gy = min(ys)
+                while gy <= max(ys):
+                    # point-in-polygon
+                    hit = False; j = len(pts) - 1
+                    for i in range(len(pts)):
+                        xi, yi = pts[i]; xj, yj = pts[j]
+                        if ((yi > gy) != (yj > gy)) and \
+                                gx < (xj - xi) * (gy - yi) / (yj - yi) + xi:
+                            hit = not hit
+                        j = i
+                    if hit:
+                        bx.append(gx); by.append(gy)
+                        bz.append(base + height)
+                        bc.append(roof_palette[idx % len(roof_palette)])
+                    gy += step
+                gx += step
+            for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]):
+                steps = max(1, int(math.hypot(x2 - x1, y2 - y1) / step))
+                for si in range(steps + 1):
+                    for level in (0.25, 0.55, 0.85):
+                        bx.append(x1 + (x2 - x1) * si / steps)
+                        by.append(y1 + (y2 - y1) * si / steps)
+                        bz.append(base + height * level)
+                        bc.append(wall_palette[idx % len(wall_palette)])
+        if bx:
+            all_x = np.concatenate([terrain_pts[0], np.array(bx)])
+            all_y = np.concatenate([terrain_pts[1], np.array(by)])
+            all_z = np.concatenate([terrain_pts[2], np.array(bz)])
+            all_c = np.vstack([terrain_pts[3], np.array(bc)])
+            # Painter order: far (north) first, near (south) last, so
+            # buildings are never hidden behind the terrain sheet.
+            order = np.argsort(-all_y + all_z * 0.01)
+            ax.scatter(all_x[order], all_y[order], all_z[order],
+                       c=all_c[order], s=8, depthshade=False,
+                       linewidths=0)
+        else:
+            ax.scatter(*terrain_pts[:3], c=terrain_pts[3], s=7,
+                       depthshade=False, linewidths=0)
+    if not (buildings and bbox):
+        ax.scatter(*terrain_pts[:3], c=terrain_pts[3], s=7,
+                   depthshade=False, linewidths=0)
+    ax.set_title(title, fontsize=12)
+    ax.set_axis_off()
     ax.set_xlim(0, grid); ax.set_ylim(grid, 0)
-    tallest = max((b["height_m"] for b in buildings or []), default=0)
-    ztop = max(float(zsurf.max()) + tallest * zscale, 8)
-    ax.set_zlim(0, ztop)
-    ax.set_box_aspect((1, 1, max(ztop / grid, 0.12)))
-    ax.view_init(elev=38, azim=-55)
+    ax.set_zlim(0, max(float(z.max()) + grid * 0.08, grid * 0.16))
+    ax.set_box_aspect((1, 1, 0.42))
+    ax.view_init(elev=40, azim=-55)
     fig.tight_layout()
     fig.savefig(out_path, dpi=130)
     plt.close(fig)
-
 
 def render_dem(dem: np.ndarray, out_path: Path, title: str,
                width_m: float) -> None:
