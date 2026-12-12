@@ -1,0 +1,12 @@
+{
+  "scene": "Tanks & Temples truck",
+  "iterations": 30000,
+  "gpu": "Tesla T4 (Colab)",
+  "training_time_s": 3577,
+  "ours_30000": {
+    "SSIM": 0.8852327466011047,
+    "PSNR": 25.498899459838867,
+    "LPIPS": 0.14163894951343536
+  },
+  "note": "Official graphdeco-inria/gaussian-splatting, run 12 Dec 2026"
+}
