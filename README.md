@@ -12,7 +12,7 @@ Author: Abhinav Gupta, M.Tech Data Science & AI, IIT Patna.
 | `splat_agent/` | Working agentic orchestration code (orchestrator, planner, QA gates, auto-troubleshooter, optional LLM advisor) |
 | `cli.py` | `plan` / `run --dry-run` / `diagnose <log>` commands |
 | `cpu_splat_poc.py` | Differentiable Gaussian Splatting trained for real on CPU (PyTorch), with measured PSNR |
-| `tests/test_agent.py` | 11 unit tests — all passing |
+| `tests/test_agent.py` | 19 unit tests — all passing |
 | `run_official_3dgs_colab.ipynb` | One-click notebook that runs the **official** repo end-to-end on a free Colab T4 GPU |
 | `logs/` | Real execution logs from this machine (including the exact CUDA blocker) |
 | `results/` | POC target / render / error map + `poc_summary.json` |
@@ -44,3 +44,22 @@ python -m venv .venv && .venv/bin/pip install numpy matplotlib pillow reportlab
 Optional LLM troubleshooting for unknown failures: set `LLM_API_KEY`
 (any OpenAI-compatible API), `LLM_BASE_URL`, `LLM_MODEL`. Without a key the
 pipeline is fully deterministic.
+
+## Platform (Phase 1)
+
+This is growing from an assignment into a product — see `ROADMAP.md`.
+
+```bash
+pip install -r requirements.txt
+uvicorn splat_agent.api:app --reload   # dashboard at /, API docs at /docs
+```
+
+- **Dashboard + REST API** — create jobs, planner config, cost quote,
+  geo footprint + 3D Tiles attached automatically
+- **Job store** — SQLite persistence of state, metrics, decision log
+- **Geospatial module** — CRS footprint, OGC 3D Tiles tileset,
+  area/volume measurement, temporal change detection
+- **Cost agent** — GPU time/price quote + cheapest-fit GPU routing
+- **3D viewer** — `web/viewer.html` (Three.js) renders PLY point clouds;
+  demo asset at `results/scene.ply`
+- **Docker + CI** — `docker build -t splatagent .` ; GitHub Actions runs tests
