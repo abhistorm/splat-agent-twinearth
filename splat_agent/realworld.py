@@ -403,8 +403,10 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
                 faces, facecolors=face_colours, linewidths=0.05,
                 edgecolors=(0.2, 0.2, 0.2, 0.25)))
     ax.set_xlim(0, grid); ax.set_ylim(grid, 0)
-    ax.set_zlim(0, max(float(zsurf.max()) * 1.6, 12))
-    ax.set_box_aspect((1, 1, 0.38))
+    tallest = max((b["height_m"] for b in buildings or []), default=0)
+    ztop = max(float(zsurf.max()) + tallest * zscale, 8)
+    ax.set_zlim(0, ztop)
+    ax.set_box_aspect((1, 1, max(ztop / grid, 0.12)))
     ax.view_init(elev=38, azim=-55)
     fig.tight_layout()
     fig.savefig(out_path, dpi=130)
@@ -427,7 +429,7 @@ def render_dem(dem: np.ndarray, out_path: Path, title: str,
     rows, cols = d.shape
     yy, xx = np.mgrid[0:rows, 0:cols]
     relief = float(d.max() - d.min())
-    # Vertical exaggeration so real relief reads clearly in 3D.
+    # Real vertical scale, same proportion as the ground.
     z = (d - d.min()) * (cols / max(width_m, 1.0))  # real scale
     cmap = colors.LinearSegmentedColormap.from_list(
         "dem_rainbow",
@@ -451,7 +453,7 @@ def render_dem(dem: np.ndarray, out_path: Path, title: str,
     ax.set_axis_off()
     ax.view_init(elev=38, azim=-55)
     try:
-        ax.set_box_aspect((1, 1, 0.42))
+        ax.set_box_aspect((1, 1, max(relief / max(width_m, 1), 0.10)))
     except Exception:
         pass
     fig.tight_layout()
