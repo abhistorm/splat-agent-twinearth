@@ -224,7 +224,7 @@ def lonlat_to_local(lon: float, lat: float, bbox: dict,
 
 def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
                  buildings: list[dict], bbox: dict,
-                 grid: int = 192, vertical_exaggeration: float = 1.0
+                 grid: int = 256, vertical_exaggeration: float = 1.0
                  ) -> tuple[str, dict]:
     """Terrain point cloud coloured by satellite + extruded OSM buildings.
 
@@ -238,7 +238,9 @@ def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
     dem_small = np.asarray(
         Image.fromarray(dem.astype(np.float32), mode="F").resize(
             (grid, grid), Image.BILINEAR), dtype=np.float64)
-    colours = np.asarray(satellite.resize((grid, grid), Image.BILINEAR))
+    from PIL import ImageEnhance
+    colours = np.asarray(ImageEnhance.Color(
+        satellite.resize((grid, grid), Image.BILINEAR)).enhance(1.3))
     elev_min = float(dem.min())
     points: list[tuple[float, float, float, int, int, int]] = []
     for row in range(grid):
@@ -256,21 +258,63 @@ def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
         row = min(max(int(fy * (grid - 1)), 0), grid - 1)
         return float(dem_small[row, col] - elev_min) * vertical_exaggeration
 
+    # Buildings as SOLID blocks: filled roofs + dense walls, so they read
+    # as proper buildings in the viewer, not floating outlines.
+    def inside(lon: float, lat: float, poly: list) -> bool:
+        hit = False
+        j = len(poly) - 1
+        for i in range(len(poly)):
+            xi, yi = poly[i]; xj, yj = poly[j]
+            if ((yi > lat) != (yj > lat)) and \
+                    lon < (xj - xi) * (lat - yi) / (yj - yi) + xi:
+                hit = not hit
+            j = i
+        return hit
+
+    wall_palette = [(232, 220, 200), (214, 208, 196), (198, 205, 214),
+                    (226, 205, 180), (205, 214, 205)]
+    roof_palette = [(178, 84, 60), (120, 130, 145), (150, 96, 70),
+                    (96, 110, 128), (166, 124, 92)]
     building_points = 0
-    for building in buildings:
+    for idx, building in enumerate(buildings):
+        if building_points > 280_000:
+            break
         footprint = building["footprint"]
         height = building["height_m"] * vertical_exaggeration
-        for (lon1, lat1), (lon2, lat2) in zip(footprint,
-                                              footprint[1:] + footprint[:1]):
-            steps = 6
-            for s in range(steps + 1):
-                lon = lon1 + (lon2 - lon1) * s / steps
-                lat = lat1 + (lat2 - lat1) * s / steps
-                x, z = lonlat_to_local(lon, lat, bbox, width_m, depth_m)
-                base = terrain_y(lon, lat)
-                for level in (0.0, 0.5, 1.0):
-                    points.append((x, base + height * level, z,
-                                   255, 170, 60))
+        wall = wall_palette[idx % len(wall_palette)]
+        roof = roof_palette[idx % len(roof_palette)]
+        lons = [pt[0] for pt in footprint]
+        lats = [pt[1] for pt in footprint]
+        base = terrain_y(sum(lons) / len(lons), sum(lats) / len(lats))
+        # Filled roof: sample the footprint interior on a ~2.2 m grid.
+        step_lon = 2.2 / (111_320 * math.cos(math.radians(lat_mid)))
+        step_lat = 2.2 / 111_320
+        lon = min(lons)
+        while lon <= max(lons):
+            lat = min(lats)
+            while lat <= max(lats):
+                if inside(lon, lat, footprint):
+                    x, z = lonlat_to_local(lon, lat, bbox, width_m, depth_m)
+                    points.append((x, base + height, z, *roof))
+                    building_points += 1
+                lat += step_lat
+            lon += step_lon
+        # Dense walls: along every edge, every ~2 m across and up.
+        for (lon1, lat1), (lon2, lat2) in zip(
+                footprint, footprint[1:] + footprint[:1]):
+            x1, z1 = lonlat_to_local(lon1, lat1, bbox, width_m, depth_m)
+            x2, z2 = lonlat_to_local(lon2, lat2, bbox, width_m, depth_m)
+            edge = math.hypot(x2 - x1, z2 - z1)
+            steps = max(1, int(edge / 2.0))
+            levels = max(2, int(height / 2.5))
+            for si in range(steps + 1):
+                x = x1 + (x2 - x1) * si / steps
+                z = z1 + (z2 - z1) * si / steps
+                for li in range(levels + 1):
+                    # Window rows: darker glass bands every other level.
+                    colour = (70, 90, 110) if li % 2 == 1 and li else wall
+                    points.append((x, base + height * li / levels, z,
+                                   *colour))
                     building_points += 1
     header = ("ply\nformat ascii 1.0\n"
               f"element vertex {len(points)}\n"
@@ -288,8 +332,10 @@ def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
 
 
 def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
-                      out_path: Path, title: str) -> None:
-    """Matplotlib 3D surface preview: real terrain draped with satellite."""
+                      out_path: Path, title: str,
+                      buildings: list[dict] | None = None,
+                      bbox: dict | None = None) -> None:
+    """3D preview: satellite-draped terrain + solid building blocks."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -310,6 +356,39 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
     ax.set_xlabel("west → east")
     ax.set_ylabel("north → south")
     ax.set_zlabel("elevation (m)")
+    if buildings and bbox:
+        from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+        lat_mid = (bbox["north"] + bbox["south"]) / 2
+        width_m = (bbox["east"] - bbox["west"]) * 111_320 * math.cos(
+            math.radians(lat_mid))
+        depth_m = (bbox["north"] - bbox["south"]) * 111_320
+        faces, face_colours = [], []
+        palette = [(0.85, 0.80, 0.70), (0.78, 0.80, 0.85),
+                   (0.88, 0.76, 0.64), (0.72, 0.78, 0.74)]
+        for idx, building in enumerate(buildings[:500]):
+            pts = []
+            for lon, lat in building["footprint"]:
+                fx = (lon - bbox["west"]) / (bbox["east"] - bbox["west"])
+                fy = (bbox["north"] - lat) / (bbox["north"] - bbox["south"])
+                col = min(max(int(fx * (grid - 1)), 0), grid - 1)
+                row = min(max(int(fy * (grid - 1)), 0), grid - 1)
+                pts.append((fx * grid, fy * grid,
+                            float(dem_small[row, col])))
+            if len(pts) < 3:
+                continue
+            base_z = sum(pt[2] for pt in pts) / len(pts)
+            top = [(x, y, base_z + building["height_m"]) for x, y, _ in pts]
+            faces.append(top)
+            face_colours.append((0.62, 0.36, 0.26, 1.0))
+            for a, b in zip(pts, pts[1:] + pts[:1]):
+                faces.append([(a[0], a[1], base_z), (b[0], b[1], base_z),
+                              (b[0], b[1], base_z + building["height_m"]),
+                              (a[0], a[1], base_z + building["height_m"])])
+                face_colours.append((*palette[idx % len(palette)], 1.0))
+        if faces:
+            ax.add_collection3d(Poly3DCollection(
+                faces, facecolors=face_colours, linewidths=0.05,
+                edgecolors=(0.2, 0.2, 0.2, 0.25)))
     ax.set_box_aspect((1, 1, 0.32))
     ax.view_init(elev=42, azim=-55)
     fig.tight_layout()
@@ -392,8 +471,8 @@ def build_realworld_twin(lat: float, lon: float, name: str,
     ply_text, stats = build_3d_ply(satellite, dem, buildings, meta["bbox"])
     (out / "scene_real.ply").write_text(ply_text)
     render_3d_preview(satellite, dem, out / "preview_3d_real.png",
-                      f"{name} — real terrain + satellite drape "
-                      f"({lat:.4f}, {lon:.4f})")
+                      f"{name} — 3D twin: terrain + buildings "
+                      f"({lat:.4f}, {lon:.4f})", buildings, meta["bbox"])
     Image.open(out / "preview_3d_real.png").convert("RGB").save(
         out / "preview_3d_real.jpg", quality=85)
     summary = {

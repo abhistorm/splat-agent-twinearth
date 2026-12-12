@@ -52,13 +52,22 @@ function showPLY(text){
   geo.computeBoundingSphere();
   const {center, radius} = geo.boundingSphere;
   scene.clear();
+  // Round soft points, big enough to read as solid surfaces.
+  const cnv = document.createElement('canvas'); cnv.width = cnv.height = 64;
+  const ctx = cnv.getContext('2d');
+  const grad = ctx.createRadialGradient(32,32,2,32,32,30);
+  grad.addColorStop(0,'rgba(255,255,255,1)');
+  grad.addColorStop(0.75,'rgba(255,255,255,1)');
+  grad.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle = grad; ctx.fillRect(0,0,64,64);
   scene.add(new THREE.Points(geo, new THREE.PointsMaterial(
-    {size: Math.max(radius/220, .15), vertexColors:true})));
-  const grid = new THREE.GridHelper(radius*2.2, 22, 0x2c5, 0x143);
-  grid.position.set(center.x, center.y - radius*.55, center.z);
-  scene.add(grid);
+    {size: Math.max(radius/130, .3), vertexColors:true,
+     map:new THREE.CanvasTexture(cnv), alphaTest:0.35,
+     transparent:false})));
+  scene.background = new THREE.Color(0x0b1220);
   // Auto-fit: camera frames the whole model whatever its size.
-  controls.target.copy(center);
+  controls.target.copy(center); controls.autoRotate = true;
+  controls.autoRotateSpeed = 0.7;
   camera.position.set(center.x + radius*1.15, center.y + radius*.95,
                       center.z + radius*1.15);
   camera.near = radius/100; camera.far = radius*30;
