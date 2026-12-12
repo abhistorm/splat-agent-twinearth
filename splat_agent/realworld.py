@@ -485,8 +485,9 @@ def build_realworld_twin(lat: float, lon: float, name: str,
                                     attempts=buildings_attempts)
     except Exception:  # Overpass can be busy; terrain twin still valid
         buildings = []
-    ply_text, stats = build_3d_mesh(satellite, dem, buildings,
-                                    meta["bbox"])
+    ply_text, stats = build_3d_ply(satellite, dem, buildings,
+                                   meta["bbox"],
+                                   vertical_exaggeration=1.0)
     (out / "scene_real.ply").write_text(ply_text)
     render_3d_preview(satellite, dem, out / "preview_3d_real.png",
                       f"{name} — 3D twin: terrain + buildings "

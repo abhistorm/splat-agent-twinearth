@@ -82,8 +82,7 @@ function showPLY(text){
   geo.computeBoundingSphere();
   const {center,radius}=geo.boundingSphere;
   scene.clear();
-  scene.background=new THREE.Color(0x87b5d6);
-  scene.fog=new THREE.Fog(0x87b5d6,radius*3,radius*9);
+  scene.background=new THREE.Color(0x0b1220);
   scene.add(new THREE.HemisphereLight(0xffffff,0x445544,1.15));
   const sun=new THREE.DirectionalLight(0xffffff,2.0);
   sun.position.set(center.x+radius,center.y+radius*1.6,center.z+radius*0.4);
@@ -100,7 +99,7 @@ function showPLY(text){
     grad.addColorStop(1,'rgba(255,255,255,0)');
     ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);
     scene.add(new THREE.Points(geo,new THREE.PointsMaterial(
-      {size:Math.max(radius/160,.25),vertexColors:true,
+      {size:Math.max(radius/130,.3),vertexColors:true,
        map:new THREE.CanvasTexture(cnv),alphaTest:0.35})));
   }
   modelRadius=radius; homeTarget=center.clone();
@@ -115,7 +114,7 @@ function showPLY(text){
   camera.updateProjectionMatrix();
   status.textContent='✅ '+(pos.length/3).toLocaleString()+
     ' vertices · '+(idx.length/3).toLocaleString()+
-    ' faces · solid 3D model ready!';
+    ' faces · model ready — drag to orbit!';
 }
 const params = new URLSearchParams(location.search);
 async function loadModel(){
