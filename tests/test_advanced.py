@@ -311,3 +311,46 @@ class TestDashboardScriptSyntax(unittest.TestCase):
         result = subprocess.run(["node", "--check", path],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class TestUploadAndAI(unittest.TestCase):
+    def test_upload_pipeline(self):
+        import io
+
+        import numpy as np
+        from fastapi.testclient import TestClient
+        from PIL import Image
+
+        from splat_agent.api import app
+
+        rng = np.random.default_rng(2)
+        files = []
+        for i in range(4):
+            buf = io.BytesIO()
+            Image.fromarray(rng.integers(
+                0, 255, (500, 700, 3), dtype=np.uint8)).save(buf, "JPEG")
+            files.append(("files", (f"p{i}.jpg", buf.getvalue(),
+                                    "image/jpeg")))
+        files.append(files[0])  # duplicate must be rejected
+        client = TestClient(app)
+        r = client.post("/upload/analyze", files=files,
+                        data={"scene_type": "aerial"})
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["kept"], 4)
+        self.assertEqual(data["rejected"], 1)
+        agents = [d["agent"] for d in data["decisions"]]
+        self.assertIn("Planner", agents)
+        self.assertIn("ai_summary", data)
+
+    def test_ai_ask_fallback_or_ai(self):
+        from fastapi.testclient import TestClient
+
+        from splat_agent.api import app
+        r = TestClient(app).post("/agent/ask", json={
+            "question": "What do you do?",
+            "context": {"name": "Taj Mahal", "buildings": 27,
+                        "width_m": 843, "depth_m": 843,
+                        "elevation_min_m": 145, "elevation_max_m": 177}})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["answer"])

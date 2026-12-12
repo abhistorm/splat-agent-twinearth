@@ -14,14 +14,15 @@ import os
 import re
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import (FileResponse, HTMLResponse,
                                PlainTextResponse)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import (cost, flightplan, geo, planner, predict, qa,
-               realworld, sfm, sharing, troubleshooter)
+from . import (ai_agent, cost, flightplan, geo, planner, predict,
+               qa, realworld, sfm, sharing, troubleshooter,
+               upload_agent)
 from .store import JobStore
 
 VERSION = "0.4.0"
@@ -258,7 +259,7 @@ class RealWorldIn(BaseModel):
     lat: float = Field(ge=-85, le=85)
     lon: float = Field(ge=-180, le=180)
     name: str = "Selected place"
-    zoom: int = Field(default=17, ge=15, le=18)
+    zoom: int = Field(default=17, ge=15, le=19)
 
 
 _GENERATED_FILES = {"orthomosaic_real.png", "dem_real.png",
@@ -331,6 +332,41 @@ def generated_file(slug: str, filename: str):
     if not path.is_file():
         raise HTTPException(404, "not found — build this place first")
     return FileResponse(path)
+
+
+class AskIn(BaseModel):
+    question: str
+    context: dict | None = None
+
+
+@app.post("/agent/ask")
+def agent_ask(body: AskIn):
+    """AI Agent: explain decisions / answer about the pipeline."""
+    return ai_agent.ask_ai(body.question, body.context)
+
+
+@app.post("/upload/analyze")
+async def upload_analyze(files: list[UploadFile] = File(...),
+                         scene_type: str = Form("aerial")):
+    """Upload Agent: data-prep + QA + full pipeline plan for photos."""
+    if not files:
+        raise HTTPException(422, "upload at least one photo")
+    if len(files) > 200:
+        raise HTTPException(422, "maximum 200 photos per upload")
+    payload = []
+    for upload in files:
+        data = await upload.read()
+        if len(data) > 25 * 1024 * 1024:
+            raise HTTPException(422, f"{upload.filename} is over 25 MB")
+        payload.append((upload.filename or "photo", data))
+    result = upload_agent.analyze_uploads(payload, scene_type)
+    result["ai_summary"] = ai_agent.ask_ai(
+        "Summarise this upload analysis for the user in 3 short lines "
+        "and say the next step.",
+        {"kept": result["kept"], "rejected": result["rejected"],
+         "centre": result["centre"],
+         "decisions": result["decisions"]})["answer"]
+    return result
 
 
 @app.get("/qa/thresholds")
@@ -420,7 +456,8 @@ country or city, or search for a place by name. Then press
 <label>Area <select id=areaZoom>
 <option value=16>Large (~1.7 km)</option>
 <option value=17 selected>Medium (~850 m)</option>
-<option value=18>Small (~420 m, more detail)</option></select></label>
+<option value=18>Small (~420 m, more detail)</option>
+<option value=19>Tiny (~210 m, building level)</option></select></label>
 <button id=buildBtn onclick=buildTwin() style="font-weight:700">🤖 Agent: Build 2D/3D Twin</button>
 </div>
 <p id=selected>📍 Selected: <b>IISER Bhopal</b> (23.2886, 77.2757) — click the map to change it</p>
@@ -449,6 +486,22 @@ country or city, or search for a place by name. Then press
 <div class=card><h3>DEM (elevation)</h3><img id=twinDem alt="DEM hillshade">
 <br><a class=dl id=dlDem download>⬇ Download DEM</a></div>
 </div></div></section>
+<section class=card><h3>📤 Upload your photos — the agent runs the pipeline</h3>
+<p>Upload drone or phone photos of any place (even a single small building).
+The <b>Upload Agent</b> checks every frame (sharpness, exposure, EXIF GPS,
+duplicates), then Planner, SfM, Cost and QA agents decide the full
+reconstruction plan with a GPU quote and predicted quality.</p>
+<input type=file id=uploadFiles accept="image/*" multiple>
+<select id=uploadScene><option>aerial</option><option>outdoor</option>
+<option>indoor</option></select>
+<button id=uploadBtn onclick=uploadPhotos() style="font-weight:700">🤖 Run agent pipeline</button>
+<div id=uploadResult></div></section>
+<section class=card><h3>🧠 AI Agent — ask anything</h3>
+<p>Ask about the pipeline, a build, your upload, or how to capture better
+photos. The AI answers using the latest build/upload context.</p>
+<div id=chatLog style="max-height:300px;overflow:auto"></div>
+<input id=chatInput placeholder="e.g. How do I capture photos for a good 3D model?" size=44>
+<button onclick=askAI()>Ask AI</button></section>
 <section class=card><h3>Create a reconstruction job</h3>
 <input id=name value="IISER Bhopal campus" size=24>
 <select id=scene><option>aerial</option><option>outdoor</option><option>indoor</option></select>
@@ -573,7 +626,7 @@ async function buildTwin(){
    j.ground_resolution_m+' m/pixel'+(j.cached?' · (cached, instant)':'');
   $('twinOrtho').src=j.orthomosaic_url; $('twin3d').src=j.preview_3d_url;
   $('twinDem').src=j.dem_url; $('twinViewer').href=j.viewer_url;
-  lastBuild=j;
+  lastBuild=j; lastContext={name:j.name,buildings:j.buildings,width_m:j.width_m,depth_m:j.depth_m,elevation_min_m:j.elevation_min_m,elevation_max_m:j.elevation_max_m,points:j.points};
   const slug=j.slug||'twin';
   const setDl=(id,href,name)=>{const a=$(id);a.href=href;a.download=name;};
   setDl('dlOrtho',j.orthomosaic_url,slug+'-orthomosaic.jpg');
@@ -597,6 +650,49 @@ async function buildTwin(){
    ?'❌ That took too long — press Build once more; the second run is served from cache.'
    :'❌ Build failed: '+err.message+' — please try again.';
  }finally{btn.disabled=false;}}
+let lastContext=null;
+async function uploadPhotos(){
+ const input=$('uploadFiles');
+ if(!input.files.length){$('uploadResult').innerHTML='<p>ℹ️ Choose photos first.</p>';return;}
+ const btn=$('uploadBtn'); btn.disabled=true;
+ $('uploadResult').innerHTML='<p><span class=spin></span> 🤖 Upload Agent is inspecting '+input.files.length+' photos…</p>';
+ try{
+  const form=new FormData();
+  for(const f of input.files)form.append('files',f);
+  form.append('scene_type',$('uploadScene').value);
+  const r=await fetch('/upload/analyze',{method:'POST',body:form});
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
+  lastContext={kept:j.kept,rejected:j.rejected,centre:j.centre};
+  let html='<p>✅ <b>'+j.kept+' photos kept, '+j.rejected+' rejected.</b></p>';
+  if(j.centre)window._centre={lat:j.centre.lat,lon:j.centre.lon,name:'Uploaded capture'};
+   html+='<p>📍 Capture centre (EXIF GPS): '+j.centre.lat+', '+j.centre.lon+
+   ' <button onclick="preset(window._centre.lat,window._centre.lon,window._centre.name)">Build twin of this place</button></p>';
+  html+='<p>🧠 '+esc(j.ai_summary)+'</p>';
+  html+=j.decisions.map(d=>'<div class=job><b>'+esc(d.agent)+' Agent:</b> '+esc(d.decision)+'</div>').join('');
+  html+='<p><b>Next step:</b> '+esc(j.next_step)+'</p>';
+  html+='<a class=dl download="upload-agent-report.json" href="data:application/json;charset=utf-8,'+
+   encodeURIComponent(JSON.stringify(j,null,2))+'">⬇ Download agent report (.json)</a>';
+  $('uploadResult').innerHTML=html;
+ }catch(err){
+  $('uploadResult').innerHTML='<p>❌ Upload failed: '+esc(err.message)+'</p>';
+ }finally{btn.disabled=false;}}
+async function askAI(){
+ const q=$('chatInput').value.trim(); if(!q)return;
+ $('chatInput').value='';
+ $('chatLog').innerHTML+='<div class=job><b>You:</b> '+esc(q)+'</div>';
+ $('chatLog').innerHTML+='<div class=job id=aiWait><span class=spin></span> AI is thinking…</div>';
+ try{
+  const r=await fetch('/agent/ask',{method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({question:q,context:lastContext})});
+  const j=await r.json();
+  $('aiWait').outerHTML='<div class=job><b>🧠 SplatAgent AI:</b> '+esc(j.answer)+'</div>';
+ }catch(err){
+  $('aiWait').outerHTML='<div class=job>❌ AI unreachable: '+esc(err.message)+'</div>';
+ }
+ $('chatLog').scrollTop=$('chatLog').scrollHeight;}
+$('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')askAI();});
 async function create(){
  const body={name:$('name').value,scene_type:$('scene').value,image_count:+$('images').value,
   megapixels:+$('mp').value,lat:+$('lat').value,lon:+$('lon').value,

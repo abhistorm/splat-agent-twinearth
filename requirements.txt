@@ -6,3 +6,4 @@ uvicorn
 pydantic
 reportlab
 # torch (CPU or CUDA build) only needed for cpu_splat_poc.py / official repo
+python-multipart
