@@ -69,7 +69,11 @@ function showPLY(text){
 const params = new URLSearchParams(location.search);
 async function loadModel(){
   try{
-    if (params.get('lat') && params.get('lon')){
+    if (params.get('uploaded')){
+      const ply = localStorage.getItem('uploadedPly');
+      if (!ply) throw new Error('no uploaded model found — build it again from the dashboard');
+      showPLY(ply);
+    } else if (params.get('lat') && params.get('lon')){
       // Stateless: ask the agent to (re)build this place and stream the PLY.
       status.textContent = '🤖 Agent is building this place\'s 3D model…';
       const r = await fetch('/realworld/build', {method:'POST',

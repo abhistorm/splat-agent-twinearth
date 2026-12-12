@@ -354,3 +354,32 @@ class TestUploadAndAI(unittest.TestCase):
                         "elevation_min_m": 145, "elevation_max_m": 177}})
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()["answer"])
+
+
+class TestPhotoTo3D(unittest.TestCase):
+    def test_upload_model(self):
+        import base64
+        import gzip
+        import io
+
+        import numpy as np
+        from fastapi.testclient import TestClient
+        from PIL import Image
+
+        from splat_agent.api import app
+
+        rng = np.random.default_rng(4)
+        buf = io.BytesIO()
+        Image.fromarray(rng.integers(
+            0, 255, (600, 800, 3), dtype=np.uint8)).save(buf, "JPEG")
+        client = TestClient(app)
+        r = client.post("/upload/model", files=[
+            ("files", ("front.jpg", buf.getvalue(), "image/jpeg"))])
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertGreater(data["points"], 10000)
+        self.assertTrue(data["preview_url"].startswith(
+            "data:image/jpeg;base64,"))
+        ply = gzip.decompress(base64.b64decode(
+            data["ply_gzip_b64"])).decode()
+        self.assertIn("element vertex", ply)

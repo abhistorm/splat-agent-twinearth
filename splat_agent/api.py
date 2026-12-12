@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import (ai_agent, cost, flightplan, geo, planner, predict,
-               qa, realworld, sfm, sharing, troubleshooter,
+               photo3d, qa, realworld, sfm, sharing, troubleshooter,
                upload_agent)
 from .store import JobStore
 
@@ -368,6 +368,40 @@ async def upload_analyze(files: list[UploadFile] = File(...),
          "decisions": result["decisions"]})["answer"]
     return result
 
+@app.post("/upload/model")
+async def upload_model(files: list[UploadFile] = File(...)):
+    """Photo-to-3D Agent: build a 3D relief model from an uploaded photo.
+
+    Uses the first readable photo (front view works best). Returns a
+    preview image, the PLY model (gzipped) for the interactive viewer
+    and download, plus an AI summary.
+    """
+    for upload in files:
+        data = await upload.read()
+        if len(data) > 25 * 1024 * 1024:
+            raise HTTPException(422, f"{upload.filename} is over 25 MB")
+        try:
+            result = photo3d.photo_to_3d(data, upload.filename or "photo")
+        except Exception:
+            continue
+        ply_gzip_b64 = base64.b64encode(gzip.compress(
+            result["ply"].encode(), compresslevel=1)).decode()
+        return {
+            "name": result["name"], "points": result["points"],
+            "width": result["width"], "height": result["height"],
+            "model_type": result["model_type"],
+            "preview_url": "data:image/jpeg;base64," + base64.b64encode(
+                result["preview_jpeg"]).decode(),
+            "ply_gzip_b64": ply_gzip_b64,
+            "ai_summary": ai_agent.ask_ai(
+                "In 2 short lines, tell the user their 3D relief model "
+                "from the uploaded photo is ready, and that a true "
+                "360-degree model needs photos from all sides run "
+                "through the GPU pipeline.",
+                {"points": result["points"]})["answer"],
+        }
+    raise HTTPException(422, "no readable photo in the upload")
+
 
 @app.get("/qa/thresholds")
 def thresholds():
@@ -495,6 +529,8 @@ reconstruction plan with a GPU quote and predicted quality.</p>
 <select id=uploadScene><option>aerial</option><option>outdoor</option>
 <option>indoor</option></select>
 <button id=uploadBtn onclick=uploadPhotos() style="font-weight:700">🤖 Run agent pipeline</button>
+<button id=modelBtn onclick=makeModel() style="font-weight:700">🧊 Make 3D model from photo</button>
+<div id=modelResult></div>
 <div id=uploadResult></div></section>
 <section class=card><h3>🧠 AI Agent — ask anything</h3>
 <p>Ask about the pipeline, a build, your upload, or how to capture better
@@ -677,6 +713,30 @@ async function uploadPhotos(){
   $('uploadResult').innerHTML=html;
  }catch(err){
   $('uploadResult').innerHTML='<p>❌ Upload failed: '+esc(err.message)+'</p>';
+ }finally{btn.disabled=false;}}
+async function makeModel(){
+ const input=$('uploadFiles');
+ if(!input.files.length){$('modelResult').innerHTML='<p>ℹ️ Choose a photo first (front view works best).</p>';return;}
+ const btn=$('modelBtn'); btn.disabled=true;
+ $('modelResult').innerHTML='<p><span class=spin></span> 🧊 Agent is building the 3D model from your photo…</p>';
+ try{
+  const form=new FormData();
+  for(const f of input.files)form.append('files',f);
+  const r=await fetch('/upload/model',{method:'POST',body:form});
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
+  const bytes=Uint8Array.from(atob(j.ply_gzip_b64),c=>c.charCodeAt(0));
+  const ply=await new Response(new Blob([bytes]).stream()
+    .pipeThrough(new DecompressionStream('gzip'))).text();
+  try{localStorage.setItem('uploadedPly',ply);}catch(_){}
+  const blobUrl=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
+  $('modelResult').innerHTML='<p>✅ <b>3D model ready!</b> '+j.points.toLocaleString()+
+   ' points · '+esc(j.model_type)+'</p><p>🧠 '+esc(j.ai_summary)+'</p>'+
+   '<img src="'+j.preview_url+'" alt="3D model preview">'+
+   '<br><a class=dl href="/web/viewer.html?uploaded=1" target=_blank>▶ Open interactive 3D (drag to orbit)</a> '+
+   '<a class=dl download="photo-3d-model.ply" href="'+blobUrl+'">⬇ Download 3D model (.ply)</a>';
+ }catch(err){
+  $('modelResult').innerHTML='<p>❌ Model failed: '+esc(err.message)+'</p>';
  }finally{btn.disabled=false;}}
 async function askAI(){
  const q=$('chatInput').value.trim(); if(!q)return;
