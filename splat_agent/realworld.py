@@ -1,0 +1,293 @@
+"""Real-world 2D/3D twin products from open geospatial data.
+
+Given any latitude/longitude this builds, from real data only:
+  * 2D orthomosaic   — Esri World Imagery satellite tiles, stitched
+  * 2D DEM           — AWS Terrain Tiles (Terrarium) decoded to metres,
+                       hillshade rendered
+  * 3D model (PLY)   — terrain surface coloured by the satellite image,
+                       plus OpenStreetMap building footprints extruded to
+                       their tagged height (levels x 3 m when untagged)
+
+Sources & licences (attribution kept in every summary):
+  Satellite: Esri, Maxar, Earthstar Geographics (World Imagery)
+  Terrain:   AWS Terrain Tiles / Mapzen Terrarium (SRTM/GMTED based)
+  Buildings: © OpenStreetMap contributors, ODbL 1.0
+"""
+from __future__ import annotations
+
+import io
+import json
+import math
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from .orthomosaic import hillshade
+
+USER_AGENT = "SplatAgent/0.3 (TwinEarth assignment; contact via GitHub abhistorm)"
+SOURCES = {
+    "satellite": "Esri World Imagery (Esri, Maxar, Earthstar Geographics)",
+    "terrain": "AWS Terrain Tiles (Terrarium), SRTM/GMTED based",
+    "buildings": "© OpenStreetMap contributors, ODbL 1.0",
+}
+
+
+def latlon_to_tile(lat: float, lon: float, zoom: int) -> tuple[float, float]:
+    """Fractional slippy-map tile coordinates."""
+    n = 2 ** zoom
+    x = (lon + 180.0) / 360.0 * n
+    lat_rad = math.radians(lat)
+    y = (1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n
+    return x, y
+
+
+def tile_to_latlon(x: float, y: float, zoom: int) -> tuple[float, float]:
+    n = 2 ** zoom
+    lon = x / n * 360.0 - 180.0
+    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
+    return lat, lon
+
+
+def ground_resolution_m(lat: float, zoom: int) -> float:
+    return 156543.03392 * math.cos(math.radians(lat)) / (2 ** zoom)
+
+
+def _fetch(url: str, timeout: int = 30) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return response.read()
+
+
+def fetch_satellite(lat: float, lon: float, zoom: int = 17,
+                    tiles: int = 3) -> tuple[Image.Image, dict]:
+    """Stitch a tiles x tiles satellite orthomosaic centred on lat/lon."""
+    cx, cy = latlon_to_tile(lat, lon, zoom)
+    x0, y0 = int(cx) - tiles // 2, int(cy) - tiles // 2
+    canvas = Image.new("RGB", (tiles * 256, tiles * 256))
+    for dy in range(tiles):
+        for dx in range(tiles):
+            url = ("https://server.arcgisonline.com/ArcGIS/rest/services/"
+                   f"World_Imagery/MapServer/tile/{zoom}/{y0 + dy}/{x0 + dx}")
+            tile = Image.open(io.BytesIO(_fetch(url))).convert("RGB")
+            canvas.paste(tile, (dx * 256, dy * 256))
+    north, west = tile_to_latlon(x0, y0, zoom)
+    south, east = tile_to_latlon(x0 + tiles, y0 + tiles, zoom)
+    meta = {"zoom": zoom, "bbox": {"north": north, "south": south,
+                                   "west": west, "east": east},
+            "ground_resolution_m": round(ground_resolution_m(lat, zoom), 2),
+            "size_px": list(canvas.size)}
+    return canvas, meta
+
+
+def decode_terrarium(rgb: np.ndarray) -> np.ndarray:
+    """Terrarium PNG encoding -> elevation in metres."""
+    return (rgb[:, :, 0].astype(np.float64) * 256.0
+            + rgb[:, :, 1].astype(np.float64)
+            + rgb[:, :, 2].astype(np.float64) / 256.0 - 32768.0)
+
+
+def fetch_dem(bbox: dict, zoom: int = 15, size: int = 512) -> np.ndarray:
+    """DEM (metres) covering bbox, resampled to size x size."""
+    x_west, y_north = latlon_to_tile(bbox["north"], bbox["west"], zoom)
+    x_east, y_south = latlon_to_tile(bbox["south"], bbox["east"], zoom)
+    x0, x1 = int(math.floor(x_west)), int(math.floor(x_east))
+    y0, y1 = int(math.floor(y_north)), int(math.floor(y_south))
+    canvas = Image.new("RGB", ((x1 - x0 + 1) * 256, (y1 - y0 + 1) * 256))
+    for ty in range(y0, y1 + 1):
+        for tx in range(x0, x1 + 1):
+            url = (f"https://s3.amazonaws.com/elevation-tiles-prod/"
+                   f"terrarium/{zoom}/{tx}/{ty}.png")
+            tile = Image.open(io.BytesIO(_fetch(url))).convert("RGB")
+            canvas.paste(tile, ((tx - x0) * 256, (ty - y0) * 256))
+    dem_full = decode_terrarium(np.asarray(canvas))
+    # Crop to the exact bbox in tile-pixel space, then resample.
+    px = lambda fx: int(round((fx - x0) * 256))  # noqa: E731
+    py = lambda fy: int(round((fy - y0) * 256))  # noqa: E731
+    crop = dem_full[py(y_north):py(y_south), px(x_west):px(x_east)]
+    if crop.size == 0:
+        raise ValueError("DEM crop empty — bbox outside terrain coverage")
+    # Resample via PIL float mode.
+    img = Image.fromarray(crop.astype(np.float32), mode="F")
+    return np.asarray(img.resize((size, size), Image.BILINEAR),
+                      dtype=np.float64)
+
+
+def fetch_buildings(bbox: dict) -> list[dict]:
+    """OSM building footprints inside bbox via Overpass (ODbL)."""
+    query = (
+        "[out:json][timeout:25];"
+        f"way[building]({bbox['south']},{bbox['west']},"
+        f"{bbox['north']},{bbox['east']});out geom;")
+    url = "https://overpass-api.de/api/interpreter"
+    data = urllib.parse.urlencode({"data": query}).encode()
+    payload = None
+    for attempt in range(3):  # Overpass is a shared free service; retry
+        try:
+            request = urllib.request.Request(
+                url, data=data, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(request, timeout=60) as response:
+                payload = json.loads(response.read())
+            break
+        except Exception:
+            if attempt == 2:
+                raise
+    assert payload is not None
+    buildings = []
+    for element in payload.get("elements", []):
+        geometry = element.get("geometry") or []
+        if len(geometry) < 3:
+            continue
+        tags = element.get("tags", {})
+        height = None
+        for key in ("height", "building:height"):
+            if key in tags:
+                try:
+                    height = float(str(tags[key]).split()[0])
+                except ValueError:
+                    pass
+        if height is None:
+            try:
+                height = float(tags.get("building:levels", 2)) * 3.0
+            except (TypeError, ValueError):
+                height = 6.0
+        buildings.append({
+            "id": element.get("id"),
+            "height_m": round(max(height, 2.5), 1),
+            "footprint": [[p["lon"], p["lat"]] for p in geometry],
+        })
+    return buildings
+
+
+def lonlat_to_local(lon: float, lat: float, bbox: dict,
+                    width_m: float, depth_m: float) -> tuple[float, float]:
+    """Map lon/lat into local metres (x east, z south) inside the bbox."""
+    x = (lon - bbox["west"]) / (bbox["east"] - bbox["west"]) * width_m
+    z = (bbox["north"] - lat) / (bbox["north"] - bbox["south"]) * depth_m
+    return x - width_m / 2, z - depth_m / 2
+
+
+def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
+                 buildings: list[dict], bbox: dict,
+                 grid: int = 192, vertical_exaggeration: float = 1.0
+                 ) -> tuple[str, dict]:
+    """Terrain point cloud coloured by satellite + extruded OSM buildings.
+
+    Coordinates are real metres relative to the scene centre
+    (x east, y up/elevation above DEM minimum, z south).
+    """
+    lat_mid = (bbox["north"] + bbox["south"]) / 2
+    width_m = (bbox["east"] - bbox["west"]) * 111_320 * math.cos(
+        math.radians(lat_mid))
+    depth_m = (bbox["north"] - bbox["south"]) * 111_320
+    dem_small = np.asarray(
+        Image.fromarray(dem.astype(np.float32), mode="F").resize(
+            (grid, grid), Image.BILINEAR), dtype=np.float64)
+    colours = np.asarray(satellite.resize((grid, grid), Image.BILINEAR))
+    elev_min = float(dem.min())
+    points: list[tuple[float, float, float, int, int, int]] = []
+    for row in range(grid):
+        for col in range(grid):
+            x = col / (grid - 1) * width_m - width_m / 2
+            z = row / (grid - 1) * depth_m - depth_m / 2
+            y = (dem_small[row, col] - elev_min) * vertical_exaggeration
+            r, g, b = (int(v) for v in colours[row, col])
+            points.append((x, y, z, r, g, b))
+    # Buildings: roof outline + walls sampled as points, warm roof colour.
+    def terrain_y(lon: float, lat: float) -> float:
+        fx = (lon - bbox["west"]) / (bbox["east"] - bbox["west"])
+        fy = (bbox["north"] - lat) / (bbox["north"] - bbox["south"])
+        col = min(max(int(fx * (grid - 1)), 0), grid - 1)
+        row = min(max(int(fy * (grid - 1)), 0), grid - 1)
+        return float(dem_small[row, col] - elev_min) * vertical_exaggeration
+
+    building_points = 0
+    for building in buildings:
+        footprint = building["footprint"]
+        height = building["height_m"] * vertical_exaggeration
+        for (lon1, lat1), (lon2, lat2) in zip(footprint,
+                                              footprint[1:] + footprint[:1]):
+            steps = 6
+            for s in range(steps + 1):
+                lon = lon1 + (lon2 - lon1) * s / steps
+                lat = lat1 + (lat2 - lat1) * s / steps
+                x, z = lonlat_to_local(lon, lat, bbox, width_m, depth_m)
+                base = terrain_y(lon, lat)
+                for level in (0.0, 0.5, 1.0):
+                    points.append((x, base + height * level, z,
+                                   255, 170, 60))
+                    building_points += 1
+    header = ("ply\nformat ascii 1.0\n"
+              f"element vertex {len(points)}\n"
+              "property float x\nproperty float y\nproperty float z\n"
+              "property uchar red\nproperty uchar green\n"
+              "property uchar blue\nend_header\n")
+    body = "\n".join(f"{x:.2f} {y:.2f} {z:.2f} {r} {g} {b}"
+                     for x, y, z, r, g, b in points)
+    stats = {"points": len(points), "building_points": building_points,
+             "buildings": len(buildings),
+             "width_m": round(width_m), "depth_m": round(depth_m),
+             "elevation_min_m": round(elev_min, 1),
+             "elevation_max_m": round(float(dem.max()), 1)}
+    return header + body + "\n", stats
+
+
+def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
+                      out_path: Path, title: str) -> None:
+    """Matplotlib 3D surface preview: real terrain draped with satellite."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    grid = 128
+    dem_small = np.asarray(
+        Image.fromarray(dem.astype(np.float32), mode="F").resize(
+            (grid, grid), Image.BILINEAR), dtype=np.float64)
+    colours = np.asarray(satellite.resize((grid, grid), Image.BILINEAR),
+                         dtype=np.float64) / 255.0
+    yy, xx = np.mgrid[0:grid, 0:grid]
+    fig = plt.figure(figsize=(10, 7))
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_surface(xx, yy, dem_small, facecolors=colours,
+                    rstride=1, cstride=1, linewidth=0, antialiased=False,
+                    shade=False)
+    ax.set_title(title, fontsize=11)
+    ax.set_xlabel("west → east")
+    ax.set_ylabel("north → south")
+    ax.set_zlabel("elevation (m)")
+    ax.view_init(elev=42, azim=-55)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=130)
+    plt.close(fig)
+
+
+def build_realworld_twin(lat: float, lon: float, name: str,
+                         out_dir: str | Path, zoom: int = 17) -> dict:
+    """Full real-world 2D + 3D product set for one place. Returns summary."""
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    satellite, meta = fetch_satellite(lat, lon, zoom=zoom)
+    satellite.save(out / "orthomosaic_real.png")
+    dem = fetch_dem(meta["bbox"])
+    Image.fromarray(hillshade(dem)).save(out / "dem_real.png")
+    np.save(out / "dem_real.npy", dem)
+    try:
+        buildings = fetch_buildings(meta["bbox"])
+    except Exception:  # Overpass can be busy; terrain twin still valid
+        buildings = []
+    ply_text, stats = build_3d_ply(satellite, dem, buildings, meta["bbox"])
+    (out / "scene_real.ply").write_text(ply_text)
+    render_3d_preview(satellite, dem, out / "preview_3d_real.png",
+                      f"{name} — real terrain + satellite drape "
+                      f"({lat:.4f}, {lon:.4f})")
+    summary = {
+        "name": name, "lat": lat, "lon": lon, **meta, **stats,
+        "files": ["orthomosaic_real.png", "dem_real.png",
+                  "preview_3d_real.png", "scene_real.ply"],
+        "sources": SOURCES,
+    }
+    (out / "realworld_summary.json").write_text(
+        json.dumps(summary, indent=2))
+    return summary

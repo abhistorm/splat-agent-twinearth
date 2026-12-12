@@ -170,3 +170,52 @@ class TestAdvancedAPI(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRealWorld(unittest.TestCase):
+    def test_tile_roundtrip(self):
+        from splat_agent import realworld
+        x, y = realworld.latlon_to_tile(23.2886, 77.2757, 17)
+        lat, lon = realworld.tile_to_latlon(x, y, 17)
+        self.assertAlmostEqual(lat, 23.2886, places=4)
+        self.assertAlmostEqual(lon, 77.2757, places=4)
+
+    def test_ground_resolution(self):
+        from splat_agent import realworld
+        self.assertAlmostEqual(
+            realworld.ground_resolution_m(23.2886, 17), 1.1, places=1)
+
+    def test_terrarium_decode(self):
+        from splat_agent import realworld
+        # 518 m -> R=130, G=6, B=0  (130*256+6-32768 = 518)
+        rgb = np.array([[[130, 6, 0]]], dtype=np.uint8)
+        self.assertEqual(float(realworld.decode_terrarium(rgb)[0, 0]), 518.0)
+
+    def test_build_3d_ply_with_building(self):
+        from PIL import Image
+
+        from splat_agent import realworld
+        bbox = {"north": 23.292, "south": 23.284, "west": 77.272,
+                "east": 77.281}
+        satellite = Image.new("RGB", (64, 64), (80, 120, 60))
+        dem = np.full((32, 32), 530.0)
+        buildings = [{"id": 1, "height_m": 12.0, "footprint": [
+            [77.275, 23.288], [77.276, 23.288], [77.276, 23.289],
+            [77.275, 23.289], [77.275, 23.288]]}]
+        ply, stats = realworld.build_3d_ply(satellite, dem, buildings,
+                                            bbox, grid=16)
+        self.assertTrue(ply.startswith("ply"))
+        self.assertEqual(stats["buildings"], 1)
+        self.assertGreater(stats["building_points"], 0)
+        self.assertEqual(stats["elevation_min_m"], 530.0)
+
+    def test_realworld_endpoint(self):
+        from fastapi.testclient import TestClient
+
+        from splat_agent.api import app
+        client = TestClient(app)
+        data = client.get("/demo/realworld").json()
+        self.assertEqual(data["name"], "IISER Bhopal")
+        self.assertGreater(data["buildings"], 0)
+        self.assertEqual(
+            client.get(data["orthomosaic_url"]).status_code, 200)

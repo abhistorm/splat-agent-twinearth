@@ -26,7 +26,7 @@ SHARE_SECRET = os.environ.get("SPLATAGENT_SHARE_SECRET", "dev-only-change-me")
 app = FastAPI(title="SplatAgent", version=VERSION,
               description="Agentic AI orchestration for 3D Gaussian Splatting "
                           "and geospatial digital twins")
-store = JobStore()
+store = JobStore(os.environ.get("SPLATAGENT_DB", "splatagent.db"))
 
 
 class JobIn(BaseModel):
@@ -228,6 +228,21 @@ def demo_products():
             "video_url": "/results/splatagent_demo.mp4"}
 
 
+@app.get("/demo/realworld")
+def demo_realworld():
+    """Real-world 2D/3D twin of IISER Bhopal from open geospatial data."""
+    summary_path = ROOT / "results" / "realworld" / "realworld_summary.json"
+    summary = (json.loads(summary_path.read_text())
+               if summary_path.exists() else {})
+    base = "/results/realworld"
+    return {**summary,
+            "orthomosaic_url": f"{base}/orthomosaic_real.png",
+            "dem_url": f"{base}/dem_real.png",
+            "preview_3d_url": f"{base}/preview_3d_real.png",
+            "scene_3d_url": f"{base}/scene_real.ply",
+            "viewer_url": "/web/viewer.html?file=/results/realworld/scene_real.ply"}
+
+
 @app.get("/qa/thresholds")
 def thresholds():
     return qa.THRESHOLDS
@@ -305,11 +320,12 @@ M.Tech Data Science &amp; AI, IIT Patna, for the TwinEarth.ai assignment.</p>
 <button onclick=create()>Run agents</button>
 <div id=jobs></div><pre id=out>Agent output will appear here.</pre></section>
 <section class=grid>
-<div class=card><h3>Orthomosaic</h3><img src="/results/orthomosaic.png" alt="Orthomosaic">
-<p>Top-down measurable product rasterised from the demo scene point cloud.</p></div>
-<div class=card><h3>DEM hillshade</h3><img src="/results/dem_hillshade.png" alt="DEM hillshade">
-<p>Digital elevation model from the same capture — flood, volume and
-change-detection ready.</p></div>
+<div class=card><h3>Real-world 2D orthomosaic — IISER Bhopal</h3><img src="/results/realworld/orthomosaic_real.png" alt="IISER Bhopal satellite orthomosaic">
+<p>Real satellite imagery (Esri World Imagery, 1.1 m/px) stitched over 843×843 m. Sources in /demo/realworld.</p></div>
+<div class=card><h3>Real-world 3D model — IISER Bhopal</h3><img src="/results/realworld/preview_3d_real.png" alt="IISER Bhopal 3D terrain">
+<p>Real terrain (518–562 m elevation) draped with satellite imagery + 34 OSM buildings extruded in the PLY. <a href="/web/viewer.html?file=/results/realworld/scene_real.ply">Open interactive 3D</a></p></div>
+<div class=card><h3>Real DEM hillshade</h3><img src="/results/realworld/dem_real.png" alt="DEM hillshade">
+<p>Digital elevation model from AWS Terrain Tiles — flood, volume and change-detection ready.</p></div>
 <div class=card><h3>What the agents do</h3><p>Planner picks iterations/matcher ·
 SfM agent chooses COLMAP vs GLOMAP and GPS-prior strength · Cost agent routes
 to the cheapest fitting GPU · QA predicts PSNR before training · Geo agent

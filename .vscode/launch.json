@@ -1,0 +1,32 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "SplatAgent: Run Website (uvicorn)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["splat_agent.api:app", "--reload", "--port", "8000"],
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "SplatAgent: Run All Tests",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "unittest",
+      "args": ["discover", "-s", "tests", "-v"],
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "SplatAgent: CLI Plan Demo",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/cli.py",
+      "args": ["plan", "--images", "240", "--megapixels", "12", "--vram", "16", "--scene", "aerial"],
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    }
+  ]
+}

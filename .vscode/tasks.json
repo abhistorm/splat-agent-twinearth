@@ -1,0 +1,25 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SplatAgent: Install dependencies",
+      "type": "shell",
+      "command": "${command:python.interpreterPath} -m pip install -r requirements.txt httpx",
+      "problemMatcher": []
+    },
+    {
+      "label": "SplatAgent: Run tests",
+      "type": "shell",
+      "command": "${command:python.interpreterPath} -m unittest discover -s tests -v",
+      "group": {"kind": "test", "isDefault": true},
+      "problemMatcher": []
+    },
+    {
+      "label": "SplatAgent: Start website",
+      "type": "shell",
+      "command": "${command:python.interpreterPath} -m uvicorn splat_agent.api:app --reload --port 8000",
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}

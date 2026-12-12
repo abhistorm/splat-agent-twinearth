@@ -1,0 +1,35 @@
+{
+  "name": "IISER Bhopal",
+  "lat": 23.2885613,
+  "lon": 77.275686,
+  "zoom": 17,
+  "bbox": {
+    "north": 23.291810532441907,
+    "south": 23.284242086524195,
+    "west": 77.2723388671875,
+    "east": 77.28057861328125
+  },
+  "ground_resolution_m": 1.1,
+  "size_px": [
+    768,
+    768
+  ],
+  "points": 45285,
+  "building_points": 8421,
+  "buildings": 34,
+  "width_m": 843,
+  "depth_m": 843,
+  "elevation_min_m": 518.0,
+  "elevation_max_m": 562.2,
+  "files": [
+    "orthomosaic_real.png",
+    "dem_real.png",
+    "preview_3d_real.png",
+    "scene_real.ply"
+  ],
+  "sources": {
+    "satellite": "Esri World Imagery (Esri, Maxar, Earthstar Geographics)",
+    "terrain": "AWS Terrain Tiles (Terrarium), SRTM/GMTED based",
+    "buildings": "\u00a9 OpenStreetMap contributors, ODbL 1.0"
+  }
+}

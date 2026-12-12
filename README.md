@@ -43,11 +43,28 @@ for the official repo. Instead this submission provides:
 1. a **real CPU Gaussian-Splatting optimisation** (PyTorch, differentiable)
    improving PSNR **15.88 → 38.72 dB**, with target/render/error-map images
    and the loss curve in `results/`;
-2. **tested agentic pipeline code** — 48 unit tests, all passing;
+2. **tested agentic pipeline code** — 53 unit tests, all passing;
 3. a **one-click Colab notebook** that runs the complete official pipeline
    (COLMAP → train → render → metrics) on a free T4 GPU;
 4. a **live deployed platform** (Render) with dashboard, REST API, job
    store, decision logs, share links and annotations.
+
+## Real-world 2D/3D twin (IISER Bhopal)
+
+Not just a synthetic demo: `make_realworld.py` builds a twin of any real
+place from open data — satellite orthomosaic (Esri World Imagery,
+1.1 m/px), DEM (AWS Terrain Tiles, real metres), and a 3D PLY with terrain
+draped in satellite colour plus OpenStreetMap buildings extruded to height.
+The committed example is **IISER Bhopal** (23.2886, 77.2757): 843×843 m,
+elevation 518–562 m, 34 buildings, 45,285 points in
+`results/realworld/` — see it live at `/demo/realworld` and in the
+interactive viewer. Any other place:
+
+```bash
+python make_realworld.py --lat 25.5350 --lon 84.8510 --name "IIT Patna"
+```
+
+VS Code setup (local run, F5 debugging, tasks): see `VSCODE.md`.
 
 ## Repository map
 
@@ -57,7 +74,7 @@ for the official repo. Instead this submission provides:
 | `splat_agent/` | Agents + platform: orchestrator, planner, SfM, QA, troubleshooter, cost, geo, orthomosaic/DEM, sharing, API |
 | `cli.py` | `plan` / `run --dry-run` / `diagnose <log>` commands |
 | `cpu_splat_poc.py` | Differentiable Gaussian Splatting trained for real on CPU |
-| `tests/` | 48 unit tests (`test_agent`, `test_platform`, `test_phase2`, `test_advanced`) |
+| `tests/` | 53 unit tests (`test_agent`, `test_platform`, `test_phase2`, `test_advanced`) |
 | `web/viewer.html`, `web/cesium.html` | Three.js PLY viewer; Cesium globe twin viewer (no token needed) |
 | `results/` | POC images, scene PLY/OBJ/LOD, orthomosaic, DEM, demo video |
 | `deploy/` | Kubernetes GPU-worker manifest, PostGIS catalogue schema |
@@ -67,7 +84,7 @@ for the official repo. Instead this submission provides:
 
 ```bash
 pip install -r requirements.txt httpx
-python -m unittest discover -s tests -v          # 48 tests
+python -m unittest discover -s tests -v          # 53 tests
 uvicorn splat_agent.api:app --reload             # dashboard /, docs /docs
 python cli.py plan --images 240 --megapixels 12 --vram 16 --scene aerial
 python cli.py run --dataset data/site1 --output out/site1 --dry-run
