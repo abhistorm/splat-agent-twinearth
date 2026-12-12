@@ -4,3 +4,5 @@ __pycache__/
 official-repo/
 *.db
 results/realworld/*.npy
+.vercel
+.vercel/

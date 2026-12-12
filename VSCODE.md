@@ -35,7 +35,7 @@ API docs: http://127.0.0.1:8000/docs
 |---|---|---|
 | **VS Code (local)** | `.\run_local.ps1` → http://127.0.0.1:8000 | Code likho, debug karo, tests chalao |
 | **GitHub** | https://github.com/abhistorm/splat-agent-twinearth | Code ka ghar — `git push` se update |
-| **Website (live)** | Render + Vercel links README me | Duniya ko dikhao, evaluator ko bhejo |
+| **Website (live)** | https://splatagent.vercel.app (+ Render mirror) | Duniya ko dikhao, evaluator ko bhejo |
 
 Local me kuch badlo → test karo → `git add -A; git commit -m "..."; git push`
 → GitHub update → website auto-deploy.

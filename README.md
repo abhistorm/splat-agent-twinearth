@@ -4,8 +4,9 @@ Technical assignment submission for **TwinEarth.ai** (Software Development
 Intern/Staff — Agentic AI & intelligent geospatial applications).
 Author: **Abhinav Gupta, M.Tech Data Science & AI, IIT Patna.**
 
-**Live dashboard:** https://splatagent.onrender.com ·
-**API docs:** https://splatagent.onrender.com/docs ·
+**Live dashboard:** https://splatagent.vercel.app ·
+**API docs:** https://splatagent.vercel.app/docs ·
+**Mirror:** https://splatagent.onrender.com ·
 **Demo video:** `results/splatagent_demo.mp4` (50 s, with voiceover) ·
 **Colab (official repo on free T4):** `run_official_3dgs_colab.ipynb`
 
@@ -108,7 +109,8 @@ pipeline is fully deterministic. Share-link signing uses
 
 ## Deployment
 
-- **Render** (live): `render.yaml` blueprint, health check `/health`.
+- **Vercel** (live): https://splatagent.vercel.app (`api/index.py` serverless entry).
+- **Render** (mirror): `render.yaml` blueprint, autoDeploy on push, health check `/health`.
 - **Docker**: `docker build -t splatagent . && docker run -p 8000:8000 splatagent`
 - **Colab**: official 3DGS pipeline on a free T4 — `run_official_3dgs_colab.ipynb`.
 - **Scale-out design**: `deploy/k8s/splatagent.yaml` (GPU workers),
