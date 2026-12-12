@@ -25,7 +25,7 @@ from . import (ai_agent, cost, flightplan, geo, planner, predict,
                upload_agent)
 from .store import JobStore
 
-VERSION = "0.4.0"
+VERSION = "1.0.0"
 ROOT = Path(__file__).resolve().parent.parent
 SHARE_SECRET = os.environ.get("SPLATAGENT_SHARE_SECRET", "dev-only-change-me")
 
@@ -554,7 +554,7 @@ photos. The AI answers using the latest build/upload context.</p>
 <p>Real satellite imagery (Esri World Imagery, 1.1 m/px) stitched over 843×843 m. Sources in /demo/realworld.</p>
 <a class=dl href="/results/realworld/orthomosaic_real.png" download>⬇ Download</a></div>
 <div class=card><h3>Example: Real-world 3D model — IISER Bhopal</h3><img src="/results/realworld/preview_3d_real.png" alt="IISER Bhopal 3D terrain">
-<p>Real terrain (518–562 m elevation) draped with satellite imagery + 34 OSM buildings extruded in the PLY. <a href="/web/viewer.html?file=/results/realworld/scene_real.ply">Open interactive 3D</a></p>
+<p>Real terrain (519–561 m elevation) draped with satellite imagery + 34 OSM buildings extruded in the PLY. <a href="/web/viewer.html?file=/results/realworld/scene_real.ply">Open interactive 3D</a></p>
 <a class=dl href="/results/realworld/scene_real.ply" download>⬇ Download 3D model (.ply)</a></div>
 <div class=card><h3>Real DEM hillshade</h3><img src="/results/realworld/dem_real.png" alt="DEM hillshade">
 <p>Digital elevation model from AWS Terrain Tiles — flood, volume and change-detection ready.</p>
@@ -570,7 +570,7 @@ fails, paste its log here and the agent tells you the cause and the fix.</p>
 <textarea id=log rows=3 style="width:96%" placeholder="Paste a COLMAP / training log here… (example: ModuleNotFoundError: No module named 'diff_gaussian_rasterization')"></textarea>
 <br><button onclick=diagnose()>Diagnose</button>
 <div id=diagResult></div></section>
-<p style='color:var(--mut);font-size:.85rem'>SplatAgent v0.4 · If anything looks old, close this tab and reopen the site.</p></main>
+<p style='color:var(--mut);font-size:.85rem'>SplatAgent v1.0 · If anything looks old, close this tab and reopen the site.</p></main>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

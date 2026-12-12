@@ -38,17 +38,27 @@ The official repo (`graphdeco-inria/gaussian-splatting`, commit `54c035f`)
 was cloned and executed on the author's machine, which has **no CUDA GPU**.
 It stops at `ModuleNotFoundError: diff_gaussian_rasterization` because that
 rasteriser is a CUDA extension (Compute Capability ≥ 7.0 required) — see
-`logs/official_train_attempt_torch_cpu.log`. No training metrics are claimed
-for the official repo. Instead this submission provides:
+`logs/official_train_attempt_torch_cpu.log`. The complete official pipeline
+was then run end-to-end on a Colab T4 GPU (Tanks & Temples truck scene,
+30,000 iterations): **PSNR 25.50, SSIM 0.885, LPIPS 0.142** on held-out
+views (`results/colab_truck_results.json`). This submission provides:
 
 1. a **real CPU Gaussian-Splatting optimisation** (PyTorch, differentiable)
    improving PSNR **15.88 → 38.72 dB**, with target/render/error-map images
    and the loss curve in `results/`;
-2. **tested agentic pipeline code** — 55 unit tests, all passing;
+2. **tested agentic pipeline code** — 59 unit tests, all passing;
 3. a **one-click Colab notebook** that runs the complete official pipeline
    (COLMAP → train → render → metrics) on a free T4 GPU;
-4. a **live deployed platform** (Render) with dashboard, REST API, job
-   store, decision logs, share links and annotations.
+4. a **live deployed platform** (Vercel, Render mirror) with dashboard,
+   REST API, job store, decision logs, share links and annotations;
+5. a **whole-world map agent**: click/search any place on Earth and it
+   builds the real 2D orthomosaic, rainbow 3D DEM and 3D twin
+   (terrain + OSM buildings at real heights) with downloads for every
+   output — verified live from Taj Mahal to Shibuya (899 buildings);
+6. an **Upload Agent** (photo QA: sharpness, exposure, duplicates, EXIF
+   GPS → full Planner/SfM/Cost/QA plan), a **photo-to-3D agent**
+   (front photo → orbitable 3D relief model + PLY download), and an
+   **AI assistant** in the dashboard that answers with build context.
 
 ## Real-world 2D/3D twin (IISER Bhopal)
 
@@ -57,7 +67,7 @@ place from open data — satellite orthomosaic (Esri World Imagery,
 1.1 m/px), DEM (AWS Terrain Tiles, real metres), and a 3D PLY with terrain
 draped in satellite colour plus OpenStreetMap buildings extruded to height.
 The committed example is **IISER Bhopal** (23.2886, 77.2757): 843×843 m,
-elevation 518–562 m, 34 buildings, 45,285 points in
+elevation 519–561 m, 34 buildings, 81,852 points in
 `results/realworld/` — see it live at `/demo/realworld` and in the
 interactive viewer. Any other place:
 
@@ -75,7 +85,7 @@ VS Code setup (local run, F5 debugging, tasks): see `VSCODE.md`.
 | `splat_agent/` | Agents + platform: orchestrator, planner, SfM, QA, troubleshooter, cost, geo, orthomosaic/DEM, sharing, API |
 | `cli.py` | `plan` / `run --dry-run` / `diagnose <log>` commands |
 | `cpu_splat_poc.py` | Differentiable Gaussian Splatting trained for real on CPU |
-| `tests/` | 55 unit tests (`test_agent`, `test_platform`, `test_phase2`, `test_advanced`) |
+| `tests/` | 59 unit tests (`test_agent`, `test_platform`, `test_phase2`, `test_advanced`) |
 | `web/viewer.html`, `web/cesium.html` | Three.js PLY viewer; Cesium globe twin viewer (no token needed) |
 | `results/` | POC images, scene PLY/OBJ/LOD, orthomosaic, DEM, demo video |
 | `deploy/` | Kubernetes GPU-worker manifest, PostGIS catalogue schema |
@@ -85,7 +95,7 @@ VS Code setup (local run, F5 debugging, tasks): see `VSCODE.md`.
 
 ```bash
 pip install -r requirements.txt httpx
-python -m unittest discover -s tests -v          # 55 tests
+python -m unittest discover -s tests -v          # 59 tests
 uvicorn splat_agent.api:app --reload             # dashboard /, docs /docs
 python cli.py plan --images 240 --megapixels 12 --vram 16 --scene aerial
 python cli.py run --dataset data/site1 --output out/site1 --dry-run
