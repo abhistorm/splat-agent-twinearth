@@ -288,3 +288,26 @@ class TestMapBuildAgent(unittest.TestCase):
         self.assertIn("Download everything", html)
         self.assertIn("dlPly", html)
         self.assertIn("jszip", html)
+
+
+class TestDashboardScriptSyntax(unittest.TestCase):
+    def test_inline_script_parses(self):
+        """A stray apostrophe once killed every dashboard button."""
+        import re
+        import shutil
+        import subprocess
+        import tempfile
+        from pathlib import Path
+
+        from splat_agent.api import DASHBOARD
+
+        if not shutil.which("node"):
+            self.skipTest("node not available")
+        scripts = re.findall(r"<script>(.*?)</script>", DASHBOARD, re.S)
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".js", delete=False) as fh:
+            fh.write(scripts[-1])
+            path = fh.name
+        result = subprocess.run(["node", "--check", path],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)

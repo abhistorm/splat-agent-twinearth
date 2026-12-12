@@ -614,7 +614,7 @@ async function diagnose(){
   body:JSON.stringify({log})});
  const j=await r.json();
  $('diagResult').innerHTML=j.problem==='unknown'
-  ?'<p>🤔 This error is not in the agent's known list — send the full log and it will be escalated to a human.</p>'
+  ?'<p>🤔 This error is not in the known list of the agent — send the full log and it will be escalated to a human.</p>'
   :'<p>✅ <b>Problem:</b> '+esc(j.problem)+'</p><p>🛠️ <b>Fix:</b> '+esc(j.action)+
    '</p><p>↩️ <b>Retry stage:</b> '+esc(j.retry_stage||'-')+'</p>';}
 async function load(){const jobs=await(await fetch('/jobs')).json();
