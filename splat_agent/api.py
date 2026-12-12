@@ -371,9 +371,9 @@ def prometheus_metrics():
 DASHBOARD = """<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <title>SplatAgent — Agentic Digital Twin Pipeline</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+<link rel="stylesheet" href="/web/vendor/leaflet.css">
+<script src="/web/vendor/leaflet.js"></script>
+<script src="/web/vendor/jszip.min.js"></script>
 <style>
 :root{--bg:#0b120e;--card:#12211a;--line:#24513a;--ink:#e6f2ea;--mut:#9fc4ae;--acc:#35c26e}
 *{box-sizing:border-box}body{font-family:system-ui;margin:0;background:var(--bg);color:var(--ink)}
@@ -481,21 +481,34 @@ fails, paste its log here and the agent tells you the cause and the fix.</p>
 <textarea id=log rows=3 style="width:96%" placeholder="Paste a COLMAP / training log here… (example: ModuleNotFoundError: No module named 'diff_gaussian_rasterization')"></textarea>
 <br><button onclick=diagnose()>Diagnose</button>
 <div id=diagResult></div></section>
-</main>
+<p style='color:var(--mut);font-size:.85rem'>SplatAgent v0.4 · If anything looks old, close this tab and reopen the site.</p></main>
 <script>
 const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let sel={lat:23.2886,lon:77.2757,name:'IISER Bhopal'};
 let lastBuild=null, plyText='';
-const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
- {attribution:'© OpenStreetMap contributors',maxZoom:19});
-const satellite=L.tileLayer(
- 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
- {attribution:'Esri, Maxar, Earthstar Geographics',maxZoom:19});
-const map=L.map('map',{layers:[satellite],worldCopyJump:true,minZoom:2}).setView([24,60],3);
-L.control.layers({'Satellite':satellite,'Map':street}).addTo(map);
-let marker=L.marker([sel.lat,sel.lon]).addTo(map);
-let box=null;
+let map=null, marker=null, box=null;
+try{
+ const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {attribution:'© OpenStreetMap contributors',maxZoom:19});
+ const satellite=L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  {attribution:'Esri, Maxar, Earthstar Geographics',maxZoom:19});
+ map=L.map('map',{layers:[satellite],worldCopyJump:true,minZoom:2}).setView([24,60],3);
+ L.control.layers({'Satellite':satellite,'Map':street}).addTo(map);
+ marker=L.marker([sel.lat,sel.lon]).addTo(map);
+ map.on('click',async e=>{
+  select(e.latlng.lat,e.latlng.lng,'Selected place');
+  try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat='+
+    e.latlng.lat+'&lon='+e.latlng.lng);
+   const j=await r.json();
+   if(j.name||j.display_name)select(e.latlng.lat,e.latlng.lng,
+    (j.name||j.display_name.split(',')[0]));}catch(_){}});
+}catch(err){
+ $('map').innerHTML='<p style="padding:1rem">⚠️ Map could not load on this network — search a place by name above, or tap a Try button; the agent still works.</p>';
+}
 function drawBox(){
+ if(!map)return;
  const z=+$('areaZoom').value, half=3*256/2*Math.pow(2,17-z); // px at z17 scale
  const dLat=half*1.1/111320, dLon=half*1.1/(111320*Math.cos(sel.lat*Math.PI/180));
  if(box)box.remove();
@@ -503,18 +516,11 @@ function drawBox(){
   {color:'#35c26e',weight:2,fillOpacity:.08}).addTo(map);}
 function select(lat,lon,name){
  sel={lat,lon,name:name||'Selected place'};
- marker.setLatLng([lat,lon]); drawBox();
+ if(marker)marker.setLatLng([lat,lon]); drawBox();
  $('selected').innerHTML='📍 Selected: <b>'+esc(sel.name)+'</b> ('+
   lat.toFixed(5)+', '+lon.toFixed(5)+')';
  $('name').value=sel.name; $('lat').value=lat.toFixed(5); $('lon').value=lon.toFixed(5);}
 $('areaZoom').onchange=drawBox; drawBox();
-map.on('click',async e=>{
- select(e.latlng.lat,e.latlng.lng,'Selected place');
- try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat='+
-   e.latlng.lat+'&lon='+e.latlng.lng);
-  const j=await r.json();
-  if(j.name||j.display_name)select(e.latlng.lat,e.latlng.lng,
-   (j.name||j.display_name.split(',')[0]));}catch(_){}});
 async function searchPlace(){
  const q=$('placeSearch').value.trim(); if(!q)return;
  $('twinStatus').textContent='🔎 Searching…';
@@ -523,11 +529,11 @@ async function searchPlace(){
   const j=await r.json();
   if(!j.length){$('twinStatus').textContent='❌ Place not found — try another name.';return;}
   const lat=+j[0].lat,lon=+j[0].lon;
-  map.setView([lat,lon],15); select(lat,lon,j[0].display_name.split(',')[0]);
+  if(map)map.setView([lat,lon],15); select(lat,lon,j[0].display_name.split(',')[0]);
   $('twinStatus').textContent='✅ Found it! Now press Build Twin.';
  }catch(_){$('twinStatus').textContent='❌ Search failed — click the map to select a place.';}}
 $('placeSearch').addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace();});
-function preset(lat,lon,name){map.setView([lat,lon],15);select(lat,lon,name);buildTwin();}
+function preset(lat,lon,name){if(map)map.setView([lat,lon],15);select(lat,lon,name);buildTwin();}
 async function downloadZip(){
  if(!lastBuild)return;
  const btn=$('dlZip'); btn.disabled=true; btn.textContent='⏳ Preparing ZIP…';
@@ -591,7 +597,6 @@ async function buildTwin(){
    ?'❌ That took too long — press Build once more; the second run is served from cache.'
    :'❌ Build failed: '+err.message+' — please try again.';
  }finally{btn.disabled=false;}}
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function create(){
  const body={name:$('name').value,scene_type:$('scene').value,image_count:+$('images').value,
   megapixels:+$('mp').value,lat:+$('lat').value,lon:+$('lon').value,
