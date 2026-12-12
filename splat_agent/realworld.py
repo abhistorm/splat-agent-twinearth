@@ -276,12 +276,8 @@ def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
     roof_palette = [(178, 84, 60), (120, 130, 145), (150, 96, 70),
                     (96, 110, 128), (166, 124, 92)]
     def display_height(height_m: float) -> float:
-        """2.6x for normal buildings; landmarks (Eiffel 330 m, Burj
-        828 m) are soft-capped so one tower does not swallow the scene."""
-        h = height_m * vertical_exaggeration
-        if h <= 110:
-            return h
-        return min(110 + (h - 110) * 0.22, 190.0)
+        """Real height, exactly as tagged in OpenStreetMap."""
+        return height_m * vertical_exaggeration
 
     building_points = 0
     for idx, building in enumerate(buildings):
@@ -355,13 +351,12 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
     colours = np.asarray(satellite.resize((grid, grid), Image.BILINEAR),
                          dtype=np.float64) / 255.0
     yy, xx = np.mgrid[0:grid, 0:grid]
-    # Metres -> grid units, with 2.6x vertical exaggeration so buildings
-    # and terrain relief stand up clearly (same as the PLY model).
+    # Metres -> grid units at REAL scale (same as the PLY model).
     if bbox:
         lat_mid0 = (bbox["north"] + bbox["south"]) / 2
         width0 = (bbox["east"] - bbox["west"]) * 111_320 * math.cos(
             math.radians(lat_mid0))
-        zscale = 2.6 * grid / max(width0, 1.0)
+        zscale = grid / max(width0, 1.0)
     else:
         zscale = 0.4
     zsurf = (dem_small - dem_small.min()) * zscale
@@ -395,13 +390,13 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
             if len(pts) < 3:
                 continue
             base_z = sum(pt[2] for pt in pts) / len(pts)
-            top = [(x, y, base_z + min(building["height_m"] * 2.6, 110 + max(building["height_m"] * 2.6 - 110, 0) * 0.22) * zscale / 2.6) for x, y, _ in pts]
+            top = [(x, y, base_z + building["height_m"] * zscale) for x, y, _ in pts]
             faces.append(top)
             face_colours.append((0.62, 0.36, 0.26, 1.0))
             for a, b in zip(pts, pts[1:] + pts[:1]):
                 faces.append([(a[0], a[1], base_z), (b[0], b[1], base_z),
-                              (b[0], b[1], base_z + min(building["height_m"] * 2.6, 110 + max(building["height_m"] * 2.6 - 110, 0) * 0.22) * zscale / 2.6),
-                              (a[0], a[1], base_z + min(building["height_m"] * 2.6, 110 + max(building["height_m"] * 2.6 - 110, 0) * 0.22) * zscale / 2.6)])
+                              (b[0], b[1], base_z + building["height_m"] * zscale),
+                              (a[0], a[1], base_z + building["height_m"] * zscale)])
                 face_colours.append((*palette[idx % len(palette)], 1.0))
         if faces:
             ax.add_collection3d(Poly3DCollection(
@@ -433,7 +428,7 @@ def render_dem(dem: np.ndarray, out_path: Path, title: str,
     yy, xx = np.mgrid[0:rows, 0:cols]
     relief = float(d.max() - d.min())
     # Vertical exaggeration so real relief reads clearly in 3D.
-    z = (d - d.min()) * (0.42 * cols / max(relief, 1.0))
+    z = (d - d.min()) * (cols / max(width_m, 1.0))  # real scale
     cmap = colors.LinearSegmentedColormap.from_list(
         "dem_rainbow",
         ["#2b2bbf", "#1e90ff", "#00c8c8", "#22c55e", "#a3e635",
@@ -490,7 +485,7 @@ def build_realworld_twin(lat: float, lon: float, name: str,
         buildings = []
     ply_text, stats = build_3d_ply(satellite, dem, buildings,
                                    meta["bbox"],
-                                   vertical_exaggeration=2.6)
+                                   vertical_exaggeration=1.0)
     (out / "scene_real.ply").write_text(ply_text)
     render_3d_preview(satellite, dem, out / "preview_3d_real.png",
                       f"{name} — 3D twin: terrain + buildings "
