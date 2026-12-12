@@ -429,8 +429,8 @@ def render_dem(dem: np.ndarray, out_path: Path, title: str,
     rows, cols = d.shape
     yy, xx = np.mgrid[0:rows, 0:cols]
     relief = float(d.max() - d.min())
-    # Real vertical scale, same proportion as the ground.
-    z = (d - d.min()) * (cols / max(width_m, 1.0))  # real scale
+    # Raised relief so the DEM shape reads clearly (GIS style).
+    z = (d - d.min()) * (0.42 * cols / max(relief, 1.0))
     cmap = colors.LinearSegmentedColormap.from_list(
         "dem_rainbow",
         ["#2b2bbf", "#1e90ff", "#00c8c8", "#22c55e", "#a3e635",
@@ -453,7 +453,7 @@ def render_dem(dem: np.ndarray, out_path: Path, title: str,
     ax.set_axis_off()
     ax.view_init(elev=38, azim=-55)
     try:
-        ax.set_box_aspect((1, 1, max(relief / max(width_m, 1), 0.10)))
+        ax.set_box_aspect((1, 1, 0.42))
     except Exception:
         pass
     fig.tight_layout()
@@ -485,9 +485,8 @@ def build_realworld_twin(lat: float, lon: float, name: str,
                                     attempts=buildings_attempts)
     except Exception:  # Overpass can be busy; terrain twin still valid
         buildings = []
-    ply_text, stats = build_3d_ply(satellite, dem, buildings,
-                                   meta["bbox"],
-                                   vertical_exaggeration=1.0)
+    ply_text, stats = build_3d_mesh(satellite, dem, buildings,
+                                    meta["bbox"])
     (out / "scene_real.ply").write_text(ply_text)
     render_3d_preview(satellite, dem, out / "preview_3d_real.png",
                       f"{name} — 3D twin: terrain + buildings "
@@ -503,3 +502,94 @@ def build_realworld_twin(lat: float, lon: float, name: str,
     (out / "realworld_summary.json").write_text(
         json.dumps(summary, indent=2))
     return summary
+
+
+def build_3d_mesh(satellite: Image.Image, dem: np.ndarray,
+                  buildings: list[dict], bbox: dict,
+                  grid: int = 160) -> tuple[str, dict]:
+    """Solid triangle MESH (like Google Earth): satellite-draped terrain
+    surface + extruded building blocks with roofs and walls, real heights.
+    Returns PLY with faces; the viewer renders it as a solid surface,
+    not loose points."""
+    from PIL import ImageEnhance
+
+    lat_mid = (bbox["north"] + bbox["south"]) / 2
+    width_m = (bbox["east"] - bbox["west"]) * 111_320 * math.cos(
+        math.radians(lat_mid))
+    depth_m = (bbox["north"] - bbox["south"]) * 111_320
+    dem_small = np.asarray(
+        Image.fromarray(dem.astype(np.float32), mode="F").resize(
+            (grid, grid), Image.BILINEAR), dtype=np.float64)
+    colours = np.asarray(ImageEnhance.Color(
+        satellite.resize((grid, grid), Image.BILINEAR)).enhance(1.25))
+    elev_min = float(dem.min())
+    verts: list[tuple] = []
+    faces: list[tuple[int, int, int]] = []
+
+    def add_vert(x, y, z, colour):
+        verts.append((x, y, z, *colour))
+        return len(verts) - 1
+
+    # Terrain surface.
+    base_idx = {}
+    for row in range(grid):
+        for col in range(grid):
+            x = col / (grid - 1) * width_m - width_m / 2
+            z = row / (grid - 1) * depth_m - depth_m / 2
+            y = float(dem_small[row, col] - elev_min)
+            base_idx[(row, col)] = add_vert(
+                x, y, z, tuple(int(v) for v in colours[row, col]))
+    for row in range(grid - 1):
+        for col in range(grid - 1):
+            a = base_idx[(row, col)]; b = base_idx[(row, col + 1)]
+            c = base_idx[(row + 1, col)]; d = base_idx[(row + 1, col + 1)]
+            faces.append((a, c, b)); faces.append((b, c, d))
+
+    def terrain_y(lon, lat):
+        fx = (lon - bbox["west"]) / (bbox["east"] - bbox["west"])
+        fy = (bbox["north"] - lat) / (bbox["north"] - bbox["south"])
+        col = min(max(int(fx * (grid - 1)), 0), grid - 1)
+        row = min(max(int(fy * (grid - 1)), 0), grid - 1)
+        return float(dem_small[row, col] - elev_min)
+
+    wall_palette = [(233, 224, 205), (216, 211, 200), (200, 208, 218),
+                    (228, 208, 184), (207, 216, 207)]
+    roof_palette = [(176, 92, 66), (122, 132, 148), (152, 102, 76),
+                    (98, 112, 130), (168, 128, 96)]
+    for idx, building in enumerate(buildings):
+        footprint = building["footprint"]
+        if len(footprint) < 3:
+            continue
+        height = building["height_m"]  # real height
+        wall = wall_palette[idx % len(wall_palette)]
+        roof = roof_palette[idx % len(roof_palette)]
+        lons = [p[0] for p in footprint]; lats = [p[1] for p in footprint]
+        base_y = terrain_y(sum(lons) / len(lons), sum(lats) / len(lats))
+        bottom, top = [], []
+        for lon, lat in footprint:
+            x, z = lonlat_to_local(lon, lat, bbox, width_m, depth_m)
+            bottom.append(add_vert(x, base_y, z, wall))
+            top.append(add_vert(x, base_y + height, z, roof))
+        # Roof fan + walls.
+        for i in range(1, len(top) - 1):
+            faces.append((top[0], top[i + 1], top[i]))
+        for i in range(len(bottom)):
+            j = (i + 1) % len(bottom)
+            faces.append((bottom[i], bottom[j], top[j]))
+            faces.append((bottom[i], top[j], top[i]))
+    header = ("ply\nformat ascii 1.0\n"
+              f"element vertex {len(verts)}\n"
+              "property float x\nproperty float y\nproperty float z\n"
+              "property uchar red\nproperty uchar green\n"
+              "property uchar blue\n"
+              f"element face {len(faces)}\n"
+              "property list uchar int vertex_indices\nend_header\n")
+    body = "\n".join(f"{x:.2f} {y:.2f} {z:.2f} {r} {g} {b}"
+                     for x, y, z, r, g, b in verts)
+    face_body = "\n".join(f"3 {a} {b} {c}" for a, b, c in faces)
+    stats = {"points": len(verts), "faces": len(faces),
+             "buildings": len(buildings),
+             "width_m": round(width_m), "depth_m": round(depth_m),
+             "elevation_min_m": round(elev_min, 1),
+             "elevation_max_m": round(float(dem.max()), 1)}
+    return header + body + "\n" + face_body + "\n", stats
