@@ -1,0 +1,22 @@
+step    0  MSE 0.02585  PSNR 15.88 dB
+step   50  MSE 0.00101  PSNR 29.97 dB
+step  100  MSE 0.00047  PSNR 33.32 dB
+step  150  MSE 0.00032  PSNR 34.89 dB
+step  200  MSE 0.00024  PSNR 36.11 dB
+step  250  MSE 0.00020  PSNR 37.01 dB
+step  300  MSE 0.00018  PSNR 37.53 dB
+step  350  MSE 0.00016  PSNR 37.90 dB
+step  400  MSE 0.00015  PSNR 38.22 dB
+step  450  MSE 0.00014  PSNR 38.50 dB
+step  500  MSE 0.00013  PSNR 38.72 dB
+{
+  "gaussians": 800,
+  "steps": 500,
+  "image": "112x112",
+  "device": "cpu",
+  "torch": "2.15.0+cpu",
+  "initial_psnr": 15.875170493680343,
+  "final_psnr": 38.71516930011118,
+  "final_mse": 0.0001344259362667799,
+  "wall_time_s": 625.6
+}

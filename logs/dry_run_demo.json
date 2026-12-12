@@ -1,0 +1,87 @@
+{
+  "stage": "done",
+  "config": {
+    "iterations": 40000,
+    "position_lr_init": 0.00016,
+    "densify_grad_threshold": 0.0002,
+    "resolution": -1,
+    "data_device": "cuda",
+    "matcher": "sequential",
+    "max_features": 8192,
+    "rationale": "150 images @ 8.0MP on 16.0GB VRAM (aerial) -> sequential matching, 40000 iterations, resolution x1/1"
+  },
+  "decisions": [
+    {
+      "stage": "intake",
+      "action": "screen_dataset",
+      "reason": "proceed",
+      "timestamp": 1797075822.1628568
+    },
+    {
+      "stage": "intake",
+      "action": "stage_complete",
+      "reason": "intake",
+      "timestamp": 1797075822.1628838
+    },
+    {
+      "stage": "data_prep",
+      "action": "stage_complete",
+      "reason": "data_prep",
+      "timestamp": 1797075822.1629002
+    },
+    {
+      "stage": "sfm",
+      "action": "stage_complete",
+      "reason": "sfm",
+      "timestamp": 1797075822.162945
+    },
+    {
+      "stage": "config",
+      "action": "plan_config",
+      "reason": "150 images @ 8.0MP on 16.0GB VRAM (aerial) -> sequential matching, 40000 iterations, resolution x1/1",
+      "timestamp": 1797075822.1629734
+    },
+    {
+      "stage": "config",
+      "action": "stage_complete",
+      "reason": "config",
+      "timestamp": 1797075822.1629798
+    },
+    {
+      "stage": "training",
+      "action": "stage_complete",
+      "reason": "training",
+      "timestamp": 1797075822.1630008
+    },
+    {
+      "stage": "evaluation",
+      "action": "stage_complete",
+      "reason": "evaluation",
+      "timestamp": 1797075822.1630332
+    },
+    {
+      "stage": "refinement",
+      "action": "escalate",
+      "reason": "PSNR 0.00 too low; likely SfM or capture problem, needs human review",
+      "timestamp": 1797075822.1630495
+    },
+    {
+      "stage": "refinement",
+      "action": "stage_complete",
+      "reason": "refinement",
+      "timestamp": 1797075822.1630557
+    },
+    {
+      "stage": "publish",
+      "action": "publish",
+      "reason": "export point_cloud.ply, build 3D Tiles LODs, register asset + CRS metadata in TwinEarth",
+      "timestamp": 1797075822.1630611
+    },
+    {
+      "stage": "publish",
+      "action": "stage_complete",
+      "reason": "publish",
+      "timestamp": 1797075822.1630664
+    }
+  ]
+}
