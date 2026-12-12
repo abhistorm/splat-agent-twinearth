@@ -548,7 +548,7 @@ photos. The AI answers using the latest build/upload context.</p>
 <label>GPS m <input id=gps type=number step=any value=0.03 style="width:6rem"></label>
 <label><input id=rtk type=checkbox checked> RTK</label>
 <button onclick=create()>Run agents</button>
-<div id=jobs></div><pre id=out>Agent output will appear here.</pre></section>
+<div id=jobs></div><div id=out><p>Agent output will appear here.</p></div></section>
 <section class=grid>
 <div class=card><h3>Example: Real-world 2D orthomosaic — IISER Bhopal</h3><img src="/results/realworld/orthomosaic_real.png" alt="IISER Bhopal satellite orthomosaic">
 <p>Real satellite imagery (Esri World Imagery, 1.1 m/px) stitched over 843×843 m. Sources in /demo/realworld.</p>
@@ -758,11 +758,32 @@ async function create(){
  const body={name:$('name').value,scene_type:$('scene').value,image_count:+$('images').value,
   megapixels:+$('mp').value,lat:+$('lat').value,lon:+$('lon').value,
   gps_accuracy_m:+$('gps').value,has_rtk:$('rtk').checked};
- const r=await fetch('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify(body)});
- const j=await r.json();
- $('out').textContent=JSON.stringify({decisions:j.decisions,sfm:j.metrics.sfm,
-  quote:j.metrics.quote,predicted_quality:j.metrics.predicted_quality},null,2); load();}
+ $('out').innerHTML='<p><span class=spin></span> Agents are planning…</p>';
+ try{
+  const r=await fetch('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(body)});
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
+  const q=j.metrics.quote||{}, rec=q.recommended||{};
+  const sfm=j.metrics.sfm||{}, qual=j.metrics.predicted_quality||{};
+  let html='<h3>✅ '+esc(j.name)+' — job planned</h3>';
+  html+='<p>Scene: '+esc(j.scene_type)+' · Stage: '+esc(j.stage)+
+   ' · SfM: '+esc(sfm.engine||'-')+' / '+esc(sfm.matcher||'-')+
+   ' · GPU: '+esc(rec.gpu||'-')+' ($'+(rec.usd??'-')+', ~'+(rec.minutes??'-')+' min)'+
+   ' · Predicted PSNR: '+(qual.predicted_psnr??'-')+' dB</p>';
+  html+=(j.decisions||[]).map(d=>'<div class=job><b>'+esc(d.agent)+
+   ' Agent:</b> '+esc(d.decision)+'</div>').join('');
+  html+='<details><summary>Full technical JSON</summary><pre>'+
+   esc(JSON.stringify(j,null,2))+'</pre></details>';
+  $('out').innerHTML=html;
+  // Show THIS job at the top (serverless instances may not share the DB).
+  $('jobs').innerHTML='<div class=job><b>'+esc(j.name)+'</b> · '+
+   esc(j.scene_type)+' · stage: '+esc(j.stage)+' · SfM: '+
+   esc(sfm.engine||'-')+' · quote: $'+(rec.usd??'-')+' on '+
+   esc(rec.gpu||'-')+'</div>'+$('jobs').innerHTML;
+ }catch(err){
+  $('out').innerHTML='<p>❌ Job failed: '+esc(err.message)+'</p>';
+ }}
 async function diagnose(){
  const log=$('log').value.trim();
  if(!log){$('diagResult').innerHTML='<p>ℹ️ Paste an error log in the box above first — or try this example: <code>ModuleNotFoundError: diff_gaussian_rasterization</code></p>';return;}
