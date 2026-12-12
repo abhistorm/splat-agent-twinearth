@@ -99,7 +99,7 @@ function showPLY(text){
     grad.addColorStop(1,'rgba(255,255,255,0)');
     ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);
     scene.add(new THREE.Points(geo,new THREE.PointsMaterial(
-      {size:Math.max(radius/82,.45),vertexColors:true,
+      {size:3.2,sizeAttenuation:false,vertexColors:true,
        map:new THREE.CanvasTexture(cnv),alphaTest:0.35})));
   }
   modelRadius=radius; homeTarget=center.clone();
