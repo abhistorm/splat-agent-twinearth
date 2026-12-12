@@ -319,35 +319,51 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
 
 def render_dem(dem: np.ndarray, out_path: Path, title: str,
                width_m: float) -> None:
-    """Coloured DEM: terrain colours + hillshade relief + contours +
-    elevation colour-bar, so low/high ground is readable at a glance."""
+    """DEM as a vivid 3D terrain block: rainbow elevation colours
+    (blue low -> green -> yellow -> orange -> red high) with hillshade
+    relief and an elevation colour-bar, like standard GIS DEM renders."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib import cm, colors
+    from matplotlib.colors import LightSource
 
-    cell = width_m / dem.shape[1]
-    shade = hillshade(dem, cell_size_m=cell).astype(np.float64) / 255.0
-    fig, ax = plt.subplots(figsize=(7.5, 6.5))
-    img = ax.imshow(dem, cmap="terrain", origin="upper")
-    ax.imshow(shade, cmap="gray", alpha=0.35, origin="upper")
-    levels = np.linspace(float(dem.min()), float(dem.max()), 9)[1:-1]
-    if len(levels) and float(dem.max()) - float(dem.min()) > 2:
-        ax.contour(dem, levels=levels, colors="black", linewidths=0.4,
-                   alpha=0.45)
-    bar = fig.colorbar(img, ax=ax, shrink=0.85)
+    step = max(1, dem.shape[1] // 180)
+    d = dem[::step, ::step].astype(np.float64)
+    rows, cols = d.shape
+    yy, xx = np.mgrid[0:rows, 0:cols]
+    relief = float(d.max() - d.min())
+    # Vertical exaggeration so real relief reads clearly in 3D.
+    z = (d - d.min()) * (0.42 * cols / max(relief, 1.0))
+    cmap = colors.LinearSegmentedColormap.from_list(
+        "dem_rainbow",
+        ["#2b2bbf", "#1e90ff", "#00c8c8", "#22c55e", "#a3e635",
+         "#facc15", "#fb923c", "#ef4444", "#a21caf"])
+    norm = colors.Normalize(vmin=float(d.min()), vmax=float(d.max()))
+    shade = LightSource(azdeg=315, altdeg=45).hillshade(
+        d, vert_exag=max(relief, 1) / max(width_m, 1) * 60)
+    face = cmap(norm(d))
+    face[..., :3] = np.clip(
+        face[..., :3] * (0.55 + 0.65 * shade[..., None]), 0, 1)
+    fig = plt.figure(figsize=(8.5, 6.8))
+    ax = fig.add_subplot(111, projection="3d")
+    ax.plot_surface(xx, yy, z, facecolors=face, rstride=1, cstride=1,
+                    linewidth=0, antialiased=False, shade=False)
+    mappable = cm.ScalarMappable(norm=norm, cmap=cmap)
+    bar = fig.colorbar(mappable, ax=ax, shrink=0.72, pad=0.08)
     bar.set_label("Elevation (m)")
-    ax.set_title(f"{title} — DEM {dem.min():.0f}–{dem.max():.0f} m",
-                 fontsize=11)
-    ax.set_xlabel("west → east")
-    ax.set_ylabel("north → south")
-    ax.annotate("N", xy=(0.96, 0.94), xycoords="axes fraction",
-                fontsize=13, fontweight="bold", ha="center")
-    ax.annotate("", xy=(0.96, 0.93), xytext=(0.96, 0.87),
-                xycoords="axes fraction",
-                arrowprops=dict(arrowstyle="->", lw=1.6))
+    ax.set_title(f"{title} — DEM (Digital Elevation Model) "
+                 f"{d.min():.0f}–{d.max():.0f} m", fontsize=12)
+    ax.set_axis_off()
+    ax.view_init(elev=38, azim=-55)
+    try:
+        ax.set_box_aspect((1, 1, 0.42))
+    except Exception:
+        pass
     fig.tight_layout()
     fig.savefig(out_path, dpi=130)
     plt.close(fig)
+
 
 
 def build_realworld_twin(lat: float, lon: float, name: str,
