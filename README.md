@@ -32,6 +32,59 @@ change detection, share links with expiring signed tokens, 3D annotations,
 multi-scene 3D Tiles merging and incremental twin updates (only
 added/changed tiles re-stream).
 
+## Results
+
+### Official 3D Gaussian Splatting — Colab T4 (verified 12 Dec 2026)
+
+Tanks & Temples truck scene, 30,000 iterations, ~59 minutes on a free
+Tesla T4. All three metrics pass the SplatAgent QA publish gate
+(PSNR ≥ 24, SSIM ≥ 0.80, LPIPS ≤ 0.25).
+
+| Metric | Result | Gate |
+|---|---|---|
+| **PSNR** | **25.50 dB** | ≥ 24 ✅ |
+| **SSIM** | **0.885** | ≥ 0.80 ✅ |
+| **LPIPS** | **0.142** | ≤ 0.25 ✅ |
+
+![Truck scene rendered by the trained 3DGS model](results/truck_render.png)
+
+*Model-rendered view of the truck scene. Machine-readable metrics:
+`results/colab_truck_results.json`. Reproduce it with the
+[Colab notebook](https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/run_official_3dgs_colab.ipynb).*
+
+### CPU Gaussian Splatting proof-of-concept
+
+Differentiable Gaussian Splatting implemented in PyTorch and trained
+for real on CPU: **PSNR 15.88 → 38.72 dB**.
+
+| Target | Render | Error map |
+|---|---|---|
+| ![Target](results/target.png) | ![Render](results/render.png) | ![Error map](results/error_map.png) |
+
+![Loss curve](results/loss_curve.png)
+
+### Real-world twin — IISER Bhopal (843 × 843 m)
+
+Built by the agent from open data only: Esri satellite imagery,
+AWS terrain DEM, OpenStreetMap buildings at real heights
+(34 buildings, 106,534 points, elevation 519–561 m).
+
+| 2D orthomosaic (satellite) | 3D model preview | DEM (grey-green) |
+|---|---|---|
+| ![Orthomosaic](results/realworld/orthomosaic_real.jpg) | ![3D preview](results/realworld/preview_3d_real.jpg) | ![DEM](results/realworld/dem_real.jpg) |
+
+### Live-verified whole-world builds
+
+| Place | Buildings | Points | Build time |
+|---|---|---|---|
+| Shibuya, Tokyo | 899 | 362,959 | ~32 s |
+| Eiffel Tower, Paris | 161 | — | ~31 s |
+| Taj Mahal, Agra | 27 | 75,689 | ~18 s |
+| IIT Patna | 46 | — | ~8 s |
+| Pilibhit (sparse area) | 0 | 102,400 | ~21 s |
+
+**59 unit tests passing** · Live platform: https://splatagent.vercel.app
+
 ## Honest execution status
 
 The official repo (`graphdeco-inria/gaussian-splatting`, commit `54c035f`)
