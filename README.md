@@ -41,7 +41,8 @@ rasteriser is a CUDA extension (Compute Capability ≥ 7.0 required) — see
 `logs/official_train_attempt_torch_cpu.log`. The complete official pipeline
 was then run end-to-end on a Colab T4 GPU (Tanks & Temples truck scene,
 30,000 iterations): **PSNR 25.50, SSIM 0.885, LPIPS 0.142** on held-out
-views (`results/colab_truck_results.json`). This submission provides:
+views (`results/colab_truck_results.json`, model-rendered photo in
+`results/truck_render.png`). This submission provides:
 
 1. a **real CPU Gaussian-Splatting optimisation** (PyTorch, differentiable)
    improving PSNR **15.88 → 38.72 dB**, with target/render/error-map images
