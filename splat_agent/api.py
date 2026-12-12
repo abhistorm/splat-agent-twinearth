@@ -302,9 +302,14 @@ def build_realworld(body: RealWorldIn):
     else:
         summary = json.loads(summary_path.read_text())
     base = f"/realworld/files/{slug}"
-    ply_gzip_b64 = base64.b64encode(gzip.compress(
-        (out_dir / "scene_real.ply").read_bytes(), compresslevel=6)
-    ).decode()
+    ply_cache = out_dir / "scene_real.ply.gz.b64"
+    if ply_cache.exists():
+        ply_gzip_b64 = ply_cache.read_text()
+    else:
+        ply_gzip_b64 = base64.b64encode(gzip.compress(
+            (out_dir / "scene_real.ply").read_bytes(), compresslevel=1)
+        ).decode()
+        ply_cache.write_text(ply_gzip_b64)
     return {**summary, "slug": slug, "cached": cached,
             "orthomosaic_url": _data_url(out_dir / "orthomosaic_real.jpg"),
             "dem_url": _data_url(out_dir / "dem_real.jpg"),
