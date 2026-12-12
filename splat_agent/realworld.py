@@ -317,6 +317,39 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
     plt.close(fig)
 
 
+def render_dem(dem: np.ndarray, out_path: Path, title: str,
+               width_m: float) -> None:
+    """Coloured DEM: terrain colours + hillshade relief + contours +
+    elevation colour-bar, so low/high ground is readable at a glance."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    cell = width_m / dem.shape[1]
+    shade = hillshade(dem, cell_size_m=cell).astype(np.float64) / 255.0
+    fig, ax = plt.subplots(figsize=(7.5, 6.5))
+    img = ax.imshow(dem, cmap="terrain", origin="upper")
+    ax.imshow(shade, cmap="gray", alpha=0.35, origin="upper")
+    levels = np.linspace(float(dem.min()), float(dem.max()), 9)[1:-1]
+    if len(levels) and float(dem.max()) - float(dem.min()) > 2:
+        ax.contour(dem, levels=levels, colors="black", linewidths=0.4,
+                   alpha=0.45)
+    bar = fig.colorbar(img, ax=ax, shrink=0.85)
+    bar.set_label("Elevation (m)")
+    ax.set_title(f"{title} — DEM {dem.min():.0f}–{dem.max():.0f} m",
+                 fontsize=11)
+    ax.set_xlabel("west → east")
+    ax.set_ylabel("north → south")
+    ax.annotate("N", xy=(0.96, 0.94), xycoords="axes fraction",
+                fontsize=13, fontweight="bold", ha="center")
+    ax.annotate("", xy=(0.96, 0.93), xytext=(0.96, 0.87),
+                xycoords="axes fraction",
+                arrowprops=dict(arrowstyle="->", lw=1.6))
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=130)
+    plt.close(fig)
+
+
 def build_realworld_twin(lat: float, lon: float, name: str,
                          out_dir: str | Path, zoom: int = 17,
                          buildings_timeout: int = 60,
@@ -328,9 +361,11 @@ def build_realworld_twin(lat: float, lon: float, name: str,
     satellite.save(out / "orthomosaic_real.png")
     satellite.save(out / "orthomosaic_real.jpg", quality=85)
     dem = fetch_dem(meta["bbox"])
-    dem_img = Image.fromarray(hillshade(dem))
-    dem_img.save(out / "dem_real.png")
-    dem_img.convert("RGB").save(out / "dem_real.jpg", quality=85)
+    width_m = (meta["bbox"]["east"] - meta["bbox"]["west"]) * 111_320 * \
+        math.cos(math.radians(lat))
+    render_dem(dem, out / "dem_real.png", name, width_m)
+    Image.open(out / "dem_real.png").convert("RGB").save(
+        out / "dem_real.jpg", quality=85)
     np.save(out / "dem_real.npy", dem)
     try:
         buildings = fetch_buildings(meta["bbox"],

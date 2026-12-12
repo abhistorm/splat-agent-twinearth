@@ -76,9 +76,15 @@ def rasterize(xyz: np.ndarray, rgb: np.ndarray | None = None,
 
 
 def hillshade(dem: np.ndarray, azimuth_deg: float = 315.0,
-              altitude_deg: float = 45.0) -> np.ndarray:
-    """Classic hillshade rendering of a DEM as a uint8 grayscale image."""
-    gy, gx = np.gradient(dem)
+              altitude_deg: float = 45.0, cell_size_m: float = 1.0,
+              exaggeration: float = 2.5) -> np.ndarray:
+    """Classic hillshade rendering of a DEM as a uint8 grayscale image.
+
+    Gradient is computed per metre (cell_size_m) with vertical
+    exaggeration — per-pixel gradients on a real DEM are ~0 and render
+    as flat grey.
+    """
+    gy, gx = np.gradient(dem * exaggeration, cell_size_m)
     slope = np.arctan(np.hypot(gx, gy))
     aspect = np.arctan2(-gy, gx)
     azimuth = np.radians(360.0 - azimuth_deg + 90.0)

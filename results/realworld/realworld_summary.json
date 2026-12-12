@@ -19,8 +19,8 @@
   "buildings": 34,
   "width_m": 843,
   "depth_m": 843,
-  "elevation_min_m": 518.0,
-  "elevation_max_m": 562.2,
+  "elevation_min_m": 519.2,
+  "elevation_max_m": 560.8,
   "files": [
     "orthomosaic_real.png",
     "dem_real.png",
