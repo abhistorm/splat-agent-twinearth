@@ -1,0 +1,38 @@
+# Phase 5 scale-out: API + GPU workers on Kubernetes
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: splatagent-api}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: splatagent-api}}
+  template:
+    metadata: {labels: {app: splatagent-api}}
+    spec:
+      containers:
+        - name: api
+          image: splatagent:latest
+          ports: [{containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: splatagent-api}
+spec:
+  selector: {app: splatagent-api}
+  ports: [{port: 80, targetPort: 8000}]
+---
+# GPU worker pool: one pod per training job, pulled from the queue
+apiVersion: batch/v1
+kind: Job
+metadata: {name: splatagent-train-example}
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: train
+          image: splatagent-gpu:latest   # CUDA + COLMAP + official 3DGS
+          resources:
+            limits: {nvidia.com/gpu: 1}
+          args: ["python", "-m", "splat_agent.worker"]

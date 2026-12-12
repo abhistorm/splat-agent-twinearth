@@ -6,10 +6,10 @@ Docs: http://localhost:8000/docs   Dashboard: http://localhost:8000/
 from __future__ import annotations
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel
 
-from . import cost, geo, planner, qa, troubleshooter
+from . import cost, flightplan, geo, planner, predict, qa, troubleshooter
 from .store import JobStore
 
 app = FastAPI(title="SplatAgent", version="0.2.0",
@@ -131,3 +131,33 @@ load();
 @app.get("/", response_class=HTMLResponse)
 def dashboard():
     return DASHBOARD
+
+
+class FlightIn(BaseModel):
+    lat: float
+    lon: float
+    width_m: float = 500
+    height_m: float = 500
+    altitude_m: float = 60
+
+
+@app.post("/flightplan")
+def make_flightplan(body: FlightIn):
+    return flightplan.survey_plan(body.lat, body.lon, body.width_m,
+                                  body.height_m, body.altitude_m)
+
+
+@app.post("/predict")
+def predict_quality(job: JobIn):
+    return predict.predict_psnr(job.image_count, job.megapixels,
+                                blurry_fraction=0.1)
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+def prometheus_metrics():
+    jobs = store.list()
+    lines = [f"splatagent_jobs_total {len(jobs)}"]
+    for stage in sorted({j["stage"] for j in jobs}):
+        count = sum(1 for j in jobs if j["stage"] == stage)
+        lines.append(f'splatagent_jobs{{stage="{stage}"}} {count}')
+    return "\n".join(lines) + "\n"
