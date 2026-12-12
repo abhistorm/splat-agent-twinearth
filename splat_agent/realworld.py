@@ -347,9 +347,19 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
     colours = np.asarray(satellite.resize((grid, grid), Image.BILINEAR),
                          dtype=np.float64) / 255.0
     yy, xx = np.mgrid[0:grid, 0:grid]
+    # Metres -> grid units, with 2.6x vertical exaggeration so buildings
+    # and terrain relief stand up clearly (same as the PLY model).
+    if bbox:
+        lat_mid0 = (bbox["north"] + bbox["south"]) / 2
+        width0 = (bbox["east"] - bbox["west"]) * 111_320 * math.cos(
+            math.radians(lat_mid0))
+        zscale = 2.6 * grid / max(width0, 1.0)
+    else:
+        zscale = 0.4
+    zsurf = (dem_small - dem_small.min()) * zscale
     fig = plt.figure(figsize=(10, 7))
     ax = fig.add_subplot(111, projection="3d")
-    ax.plot_surface(xx, yy, dem_small, facecolors=colours,
+    ax.plot_surface(xx, yy, zsurf, facecolors=colours,
                     rstride=1, cstride=1, linewidth=0, antialiased=False,
                     shade=False)
     ax.set_title(title, fontsize=11)
@@ -373,24 +383,26 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
                 col = min(max(int(fx * (grid - 1)), 0), grid - 1)
                 row = min(max(int(fy * (grid - 1)), 0), grid - 1)
                 pts.append((fx * grid, fy * grid,
-                            float(dem_small[row, col])))
+                            float(zsurf[row, col])))
             if len(pts) < 3:
                 continue
             base_z = sum(pt[2] for pt in pts) / len(pts)
-            top = [(x, y, base_z + building["height_m"]) for x, y, _ in pts]
+            top = [(x, y, base_z + building["height_m"] * zscale) for x, y, _ in pts]
             faces.append(top)
             face_colours.append((0.62, 0.36, 0.26, 1.0))
             for a, b in zip(pts, pts[1:] + pts[:1]):
                 faces.append([(a[0], a[1], base_z), (b[0], b[1], base_z),
-                              (b[0], b[1], base_z + building["height_m"]),
-                              (a[0], a[1], base_z + building["height_m"])])
+                              (b[0], b[1], base_z + building["height_m"] * zscale),
+                              (a[0], a[1], base_z + building["height_m"] * zscale)])
                 face_colours.append((*palette[idx % len(palette)], 1.0))
         if faces:
             ax.add_collection3d(Poly3DCollection(
                 faces, facecolors=face_colours, linewidths=0.05,
                 edgecolors=(0.2, 0.2, 0.2, 0.25)))
-    ax.set_box_aspect((1, 1, 0.32))
-    ax.view_init(elev=42, azim=-55)
+    ax.set_xlim(0, grid); ax.set_ylim(grid, 0)
+    ax.set_zlim(0, max(float(zsurf.max()) * 1.6, 12))
+    ax.set_box_aspect((1, 1, 0.38))
+    ax.view_init(elev=38, azim=-55)
     fig.tight_layout()
     fig.savefig(out_path, dpi=130)
     plt.close(fig)
@@ -468,7 +480,9 @@ def build_realworld_twin(lat: float, lon: float, name: str,
                                     attempts=buildings_attempts)
     except Exception:  # Overpass can be busy; terrain twin still valid
         buildings = []
-    ply_text, stats = build_3d_ply(satellite, dem, buildings, meta["bbox"])
+    ply_text, stats = build_3d_ply(satellite, dem, buildings,
+                                   meta["bbox"],
+                                   vertical_exaggeration=2.6)
     (out / "scene_real.ply").write_text(ply_text)
     render_3d_preview(satellite, dem, out / "preview_3d_real.png",
                       f"{name} — 3D twin: terrain + buildings "

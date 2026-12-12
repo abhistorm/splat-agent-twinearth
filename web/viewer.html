@@ -68,8 +68,8 @@ function showPLY(text){
   // Auto-fit: camera frames the whole model whatever its size.
   controls.target.copy(center); controls.autoRotate = true;
   controls.autoRotateSpeed = 0.7;
-  camera.position.set(center.x + radius*1.15, center.y + radius*.95,
-                      center.z + radius*1.15);
+  camera.position.set(center.x + radius*1.35, center.y + radius*.62,
+                      center.z + radius*1.35);
   camera.near = radius/100; camera.far = radius*30;
   camera.updateProjectionMatrix();
   status.textContent = '✅ ' + (pos.length/3).toLocaleString() +
