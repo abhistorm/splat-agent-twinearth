@@ -115,7 +115,8 @@ def fetch_dem(bbox: dict, zoom: int = 15, size: int = 512) -> np.ndarray:
                       dtype=np.float64)
 
 
-def fetch_buildings(bbox: dict) -> list[dict]:
+def fetch_buildings(bbox: dict, timeout: int = 60,
+                    attempts: int = 3) -> list[dict]:
     """OSM building footprints inside bbox via Overpass (ODbL)."""
     query = (
         "[out:json][timeout:25];"
@@ -124,15 +125,15 @@ def fetch_buildings(bbox: dict) -> list[dict]:
     url = "https://overpass-api.de/api/interpreter"
     data = urllib.parse.urlencode({"data": query}).encode()
     payload = None
-    for attempt in range(3):  # Overpass is a shared free service; retry
+    for attempt in range(attempts):  # Overpass is shared; retry
         try:
             request = urllib.request.Request(
                 url, data=data, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(request, timeout=60) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 payload = json.loads(response.read())
             break
         except Exception:
-            if attempt == 2:
+            if attempt == attempts - 1:
                 raise
     assert payload is not None
     buildings = []
@@ -264,7 +265,9 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
 
 
 def build_realworld_twin(lat: float, lon: float, name: str,
-                         out_dir: str | Path, zoom: int = 17) -> dict:
+                         out_dir: str | Path, zoom: int = 17,
+                         buildings_timeout: int = 60,
+                         buildings_attempts: int = 3) -> dict:
     """Full real-world 2D + 3D product set for one place. Returns summary."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -274,7 +277,9 @@ def build_realworld_twin(lat: float, lon: float, name: str,
     Image.fromarray(hillshade(dem)).save(out / "dem_real.png")
     np.save(out / "dem_real.npy", dem)
     try:
-        buildings = fetch_buildings(meta["bbox"])
+        buildings = fetch_buildings(meta["bbox"],
+                                    timeout=buildings_timeout,
+                                    attempts=buildings_attempts)
     except Exception:  # Overpass can be busy; terrain twin still valid
         buildings = []
     ply_text, stats = build_3d_ply(satellite, dem, buildings, meta["bbox"])

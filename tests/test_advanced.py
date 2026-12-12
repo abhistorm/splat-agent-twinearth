@@ -159,7 +159,7 @@ class TestAdvancedAPI(unittest.TestCase):
 
         from splat_agent.api import app
         client = TestClient(app)
-        self.assertEqual(client.get("/health").json()["version"], "0.3.0")
+        self.assertEqual(client.get("/health").json()["version"], "0.4.0")
         self.assertEqual(
             client.post("/sfm/plan", json={"image_count": 2000}).json()["engine"],
             "glomap")
@@ -219,3 +219,62 @@ class TestRealWorld(unittest.TestCase):
         self.assertGreater(data["buildings"], 0)
         self.assertEqual(
             client.get(data["orthomosaic_url"]).status_code, 200)
+
+
+class TestMapBuildAgent(unittest.TestCase):
+    def test_build_endpoint_with_mocked_fetch(self):
+        import json as jsonlib
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from fastapi.testclient import TestClient
+
+        from splat_agent import api
+
+        def fake_build(lat, lon, name, out_dir, zoom=17, **kw):
+            out = Path(out_dir)
+            out.mkdir(parents=True, exist_ok=True)
+            summary = {"name": name, "lat": lat, "lon": lon, "zoom": zoom,
+                       "buildings": 3, "points": 100, "width_m": 843,
+                       "depth_m": 843, "elevation_min_m": 10.0,
+                       "elevation_max_m": 40.0, "ground_resolution_m": 1.1}
+            for fname in ("orthomosaic_real.png", "dem_real.png",
+                          "preview_3d_real.png", "scene_real.ply"):
+                (out / fname).write_bytes(b"fake")
+            (out / "realworld_summary.json").write_text(
+                jsonlib.dumps(summary))
+            return summary
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(api, "GENERATED", Path(tmp)), \
+                mock.patch.object(api.realworld, "build_realworld_twin",
+                                  fake_build):
+            client = TestClient(api.app)
+            r = client.post("/realworld/build", json={
+                "lat": 25.535, "lon": 84.851, "name": "IIT Patna"})
+            self.assertEqual(r.status_code, 200)
+            data = r.json()
+            self.assertEqual(data["buildings"], 3)
+            self.assertFalse(data["cached"])
+            self.assertEqual(
+                client.get(data["orthomosaic_url"]).status_code, 200)
+            # Second build of same place is cached.
+            r2 = client.post("/realworld/build", json={
+                "lat": 25.535, "lon": 84.851, "name": "IIT Patna"})
+            self.assertTrue(r2.json()["cached"])
+            # Path traversal / unknown files are refused.
+            self.assertEqual(client.get(
+                "/realworld/files/x/..%2fapi.py").status_code, 404)
+            self.assertEqual(client.post("/realworld/build", json={
+                "lat": 999, "lon": 0}).status_code, 422)
+
+    def test_dashboard_has_map(self):
+        from fastapi.testclient import TestClient
+
+        from splat_agent.api import app
+        html = TestClient(app).get("/").text
+        self.assertIn("leaflet", html)
+        self.assertIn("id=map", html)
+        self.assertIn("buildTwin", html)
+        self.assertIn("/realworld/build", html)

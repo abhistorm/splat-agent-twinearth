@@ -6,3 +6,4 @@ official-repo/
 results/realworld/*.npy
 .vercel
 .vercel/
+results/generated/

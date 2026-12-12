@@ -6,20 +6,23 @@ Live: https://splatagent.onrender.com
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import (FileResponse, HTMLResponse,
+                               PlainTextResponse)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import (cost, flightplan, geo, planner, predict, qa, sfm, sharing,
-               troubleshooter)
+from . import (cost, flightplan, geo, planner, predict, qa,
+               realworld, sfm, sharing, troubleshooter)
 from .store import JobStore
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 ROOT = Path(__file__).resolve().parent.parent
 SHARE_SECRET = os.environ.get("SPLATAGENT_SHARE_SECRET", "dev-only-change-me")
 
@@ -27,6 +30,11 @@ app = FastAPI(title="SplatAgent", version=VERSION,
               description="Agentic AI orchestration for 3D Gaussian Splatting "
                           "and geospatial digital twins")
 store = JobStore(os.environ.get("SPLATAGENT_DB", "splatagent.db"))
+# Generated twins: /tmp on serverless (only writable path), results/ locally.
+GENERATED = Path(os.environ.get(
+    "SPLATAGENT_GENERATED",
+    "/tmp/splatagent-generated" if os.environ.get("VERCEL")
+    else str(ROOT / "results" / "generated")))
 
 
 class JobIn(BaseModel):
@@ -243,6 +251,66 @@ def demo_realworld():
             "viewer_url": "/web/viewer.html?file=/results/realworld/scene_real.ply"}
 
 
+class RealWorldIn(BaseModel):
+    """A place selected on the dashboard map."""
+    lat: float = Field(ge=-85, le=85)
+    lon: float = Field(ge=-180, le=180)
+    name: str = "Selected place"
+    zoom: int = Field(default=17, ge=15, le=18)
+
+
+_GENERATED_FILES = {"orthomosaic_real.png", "dem_real.png",
+                    "preview_3d_real.png", "scene_real.ply",
+                    "realworld_summary.json"}
+
+
+@app.post("/realworld/build")
+def build_realworld(body: RealWorldIn):
+    """Agent builds a real 2D/3D twin for any map-selected place.
+
+    Fetches real satellite imagery, terrain DEM and OSM buildings for the
+    selected coordinates and returns the finished products. Cached per
+    place+zoom, so re-selecting the same spot is instant.
+    """
+    slug_base = re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")
+    digest = hashlib.sha1(
+        f"{body.lat:.5f},{body.lon:.5f},{body.zoom}".encode()
+    ).hexdigest()[:8]
+    slug = f"{slug_base or 'place'}-{digest}"
+    out_dir = GENERATED / slug
+    summary_path = out_dir / "realworld_summary.json"
+    cached = summary_path.exists()
+    if not cached:
+        try:
+            summary = realworld.build_realworld_twin(
+                body.lat, body.lon, body.name, out_dir, zoom=body.zoom,
+                buildings_timeout=25, buildings_attempts=2)
+        except Exception as exc:  # upstream tile/terrain service issue
+            raise HTTPException(
+                502, f"Could not fetch real data for this place: {exc}"
+            ) from exc
+    else:
+        summary = json.loads(summary_path.read_text())
+    base = f"/realworld/files/{slug}"
+    return {**summary, "slug": slug, "cached": cached,
+            "orthomosaic_url": f"{base}/orthomosaic_real.png",
+            "dem_url": f"{base}/dem_real.png",
+            "preview_3d_url": f"{base}/preview_3d_real.png",
+            "scene_3d_url": f"{base}/scene_real.ply",
+            "viewer_url": f"/web/viewer.html?file={base}/scene_real.ply"}
+
+
+@app.get("/realworld/files/{slug}/{filename}")
+def generated_file(slug: str, filename: str):
+    if filename not in _GENERATED_FILES or not re.fullmatch(
+            r"[a-z0-9-]+", slug):
+        raise HTTPException(404, "not found")
+    path = GENERATED / slug / filename
+    if not path.is_file():
+        raise HTTPException(404, "not found — build this place first")
+    return FileResponse(path)
+
+
 @app.get("/qa/thresholds")
 def thresholds():
     return qa.THRESHOLDS
@@ -281,6 +349,8 @@ def prometheus_metrics():
 DASHBOARD = """<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <title>SplatAgent — Agentic Digital Twin Pipeline</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{--bg:#0b120e;--card:#12211a;--line:#24513a;--ink:#e6f2ea;--mut:#9fc4ae;--acc:#35c26e}
 *{box-sizing:border-box}body{font-family:system-ui;margin:0;background:var(--bg);color:var(--ink)}
@@ -295,7 +365,12 @@ input,select,button,textarea{padding:.55rem;margin:.2rem;border-radius:.45rem;bo
 background:#0e1a13;color:var(--ink)}button{background:#1a6b3c;color:#fff;cursor:pointer;border:0}
 button:hover{background:#22854c}pre{background:#0e1a13;padding:1rem;overflow:auto;border-radius:.6rem;
 font-size:.82rem;max-height:420px}a{color:#7fd6a4}.job{border-top:1px solid var(--line);padding:.6rem 0}
-img{width:100%;border-radius:.6rem;border:1px solid var(--line)}label{font-size:.85rem;color:var(--mut)}
+img{width:100%;border-radius:.6rem;border:1px solid var(--line)}
+#map{height:430px;border-radius:.7rem;border:1px solid var(--line);z-index:0}
+#twinResult{display:none}#twinResult .grid{margin-top:1rem}
+.spin{display:inline-block;width:1rem;height:1rem;border:3px solid var(--line);
+border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite;
+vertical-align:-3px}@keyframes sp{to{transform:rotate(360deg)}}label{font-size:.85rem;color:var(--mut)}
 </style></head><body>
 <header><div style="color:var(--acc);font-weight:700;letter-spacing:.12em">SPLATAGENT</div>
 <h1>Agentic AI for 3D Gaussian Splatting &amp; Digital Twins</h1>
@@ -308,6 +383,30 @@ M.Tech Data Science &amp; AI, IIT Patna, for the TwinEarth.ai assignment.</p>
 <a href="https://github.com/abhistorm/splat-agent-twinearth">GitHub</a> ·
 <a href="/results/splatagent_demo.mp4">Demo video</a></p></header>
 <main>
+<section class=card><h3>🗺️ Map par jagah select karo — agent uska 2D/3D twin banayega</h3>
+<p>Map par kahin bhi <b>click</b> karo, ya jagah ka naam search karo. Phir
+<b>Build Twin</b> dabao — agent real satellite photo, real terrain (DEM) aur
+real buildings lekar us jagah ka 2D orthomosaic + 3D model bana dega.</p>
+<div style="display:flex;flex-wrap:wrap;gap:.3rem;align-items:center">
+<input id=placeSearch placeholder="Jagah search karo — e.g. IIT Patna, Taj Mahal…" size=34>
+<button onclick=searchPlace()>Search</button>
+<label>Area <select id=areaZoom>
+<option value=16>Bada (~1.7 km)</option>
+<option value=17 selected>Medium (~850 m)</option>
+<option value=18>Chhota (~420 m, zyada detail)</option></select></label>
+<button id=buildBtn onclick=buildTwin() style="font-weight:700">🤖 Agent: Build 2D/3D Twin</button>
+</div>
+<p id=selected>📍 Selected: <b>IISER Bhopal</b> (23.2886, 77.2757) — map par click karke badlo</p>
+<div id=map></div>
+<p id=twinStatus></p>
+<div id=twinResult>
+<h3 id=twinTitle></h3><p id=twinMeta></p>
+<div class=grid>
+<div class=card><h3>2D Orthomosaic (satellite)</h3><img id=twinOrtho alt="Satellite orthomosaic"></div>
+<div class=card><h3>3D Model</h3><img id=twin3d alt="3D model preview">
+<p><a id=twinViewer href="#" target=_blank>▶ Interactive 3D kholo (ghumakar dekho)</a></p></div>
+<div class=card><h3>DEM (unchai)</h3><img id=twinDem alt="DEM hillshade"></div>
+</div></div></section>
 <section class=card><h3>Create a reconstruction job</h3>
 <input id=name value="IISER Bhopal campus" size=24>
 <select id=scene><option>aerial</option><option>outdoor</option><option>indoor</option></select>
@@ -337,6 +436,73 @@ attaches footprint + 3D Tiles · Troubleshooter auto-fixes known failures.</p></
 </main>
 <script>
 const $=id=>document.getElementById(id);
+let sel={lat:23.2886,lon:77.2757,name:'IISER Bhopal'};
+const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+ {attribution:'© OpenStreetMap contributors',maxZoom:19});
+const satellite=L.tileLayer(
+ 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+ {attribution:'Esri, Maxar, Earthstar Geographics',maxZoom:19});
+const map=L.map('map',{layers:[satellite]}).setView([sel.lat,sel.lon],15);
+L.control.layers({'Satellite':satellite,'Map':street}).addTo(map);
+let marker=L.marker([sel.lat,sel.lon]).addTo(map);
+let box=null;
+function drawBox(){
+ const z=+$('areaZoom').value, half=3*256/2*Math.pow(2,17-z); // px at z17 scale
+ const dLat=half*1.1/111320, dLon=half*1.1/(111320*Math.cos(sel.lat*Math.PI/180));
+ if(box)box.remove();
+ box=L.rectangle([[sel.lat-dLat,sel.lon-dLon],[sel.lat+dLat,sel.lon+dLon]],
+  {color:'#35c26e',weight:2,fillOpacity:.08}).addTo(map);}
+function select(lat,lon,name){
+ sel={lat,lon,name:name||'Selected place'};
+ marker.setLatLng([lat,lon]); drawBox();
+ $('selected').innerHTML='📍 Selected: <b>'+esc(sel.name)+'</b> ('+
+  lat.toFixed(5)+', '+lon.toFixed(5)+')';
+ $('name').value=sel.name; $('lat').value=lat.toFixed(5); $('lon').value=lon.toFixed(5);}
+$('areaZoom').onchange=drawBox; drawBox();
+map.on('click',async e=>{
+ select(e.latlng.lat,e.latlng.lng,'Selected place');
+ try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat='+
+   e.latlng.lat+'&lon='+e.latlng.lng);
+  const j=await r.json();
+  if(j.name||j.display_name)select(e.latlng.lat,e.latlng.lng,
+   (j.name||j.display_name.split(',')[0]));}catch(_){}});
+async function searchPlace(){
+ const q=$('placeSearch').value.trim(); if(!q)return;
+ $('twinStatus').textContent='🔎 Search ho raha hai…';
+ try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+
+   encodeURIComponent(q));
+  const j=await r.json();
+  if(!j.length){$('twinStatus').textContent='❌ Jagah nahi mili, dusra naam try karo.';return;}
+  const lat=+j[0].lat,lon=+j[0].lon;
+  map.setView([lat,lon],15); select(lat,lon,j[0].display_name.split(',')[0]);
+  $('twinStatus').textContent='✅ Mil gayi! Ab Build Twin dabao.';
+ }catch(_){$('twinStatus').textContent='❌ Search fail, map par click karke select karo.';}}
+$('placeSearch').addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace();});
+async function buildTwin(){
+ const btn=$('buildBtn'); btn.disabled=true;
+ $('twinStatus').innerHTML='<span class=spin></span> 🤖 Agent kaam kar raha hai — '+
+  'satellite photo, terrain aur buildings la raha hai… (20–50 second)';
+ $('twinResult').style.display='none';
+ try{
+  const r=await fetch('/realworld/build',{method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({lat:sel.lat,lon:sel.lon,name:sel.name,
+    zoom:+$('areaZoom').value})});
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
+  $('twinTitle').textContent='✅ '+j.name+' — 2D/3D twin ready!';
+  $('twinMeta').textContent=j.width_m+'×'+j.depth_m+' m area · unchai '+
+   j.elevation_min_m+'–'+j.elevation_max_m+' m · '+j.buildings+
+   ' buildings · '+j.points.toLocaleString()+' points · satellite '+
+   j.ground_resolution_m+' m/pixel'+(j.cached?' · (cached, turant mila)':'');
+  $('twinOrtho').src=j.orthomosaic_url; $('twin3d').src=j.preview_3d_url;
+  $('twinDem').src=j.dem_url; $('twinViewer').href=j.viewer_url;
+  $('twinResult').style.display='block';
+  $('twinStatus').textContent='🎉 Ho gaya! Neeche 2D photo, 3D model aur DEM hai.';
+  $('twinResult').scrollIntoView({behavior:'smooth'});
+ }catch(err){
+  $('twinStatus').textContent='❌ Build fail: '+err.message+' — dobara try karo.';
+ }finally{btn.disabled=false;}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function create(){
  const body={name:$('name').value,scene_type:$('scene').value,image_count:+$('images').value,
