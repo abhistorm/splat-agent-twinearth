@@ -7,12 +7,16 @@
 color:#e6f2ea;padding:.8rem 1rem;border-radius:.6rem;font-family:system-ui}</style>
 </head><body>
 <div id="hud"><b>SplatAgent Twin Viewer</b><br>
-Loads the job's 3D Tiles tileset on the globe.<br>
+No token needed (OpenStreetMap base). Paste a job tileset.json URL to load its twin on the globe.<br>
 <input id="tileset" size="38" placeholder="tileset.json URL">
 <button onclick="load()">Load twin</button></div>
 <div id="cesium"></div>
 <script>
-const viewer = new Cesium.Viewer('cesium', {terrain: Cesium.Terrain.fromWorldTerrain()});
+const viewer = new Cesium.Viewer('cesium', {
+  terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+  imageryProvider: new Cesium.OpenStreetMapImageryProvider({
+    url: 'https://tile.openstreetmap.org/'}),
+  baseLayerPicker: false, geocoder: false});
 viewer.camera.flyTo({destination: Cesium.Cartesian3.fromDegrees(77.2708, 23.2869, 900)});
 async function load(){
   const url = document.getElementById('tileset').value;

@@ -2,20 +2,34 @@
 
 Technical assignment submission for **TwinEarth.ai** (Software Development
 Intern/Staff — Agentic AI & intelligent geospatial applications).
-Author: Abhinav Gupta, M.Tech Data Science & AI, IIT Patna.
+Author: **Abhinav Gupta, M.Tech Data Science & AI, IIT Patna.**
 
-## What is in this repository
+**Live dashboard:** https://splatagent.onrender.com ·
+**API docs:** https://splatagent.onrender.com/docs ·
+**Demo video:** `results/splatagent_demo.mp4` (50 s, with voiceover) ·
+**Colab (official repo on free T4):** `run_official_3dgs_colab.ipynb`
 
-| Path | What it is |
+## What it does
+
+A capture goes in; a team of agents decides everything before GPU money is
+spent, and every decision is logged for audit:
+
+| Agent | Decision it makes |
 |---|---|
-| `Abhinav_Gupta_TwinEarth_Assignment.pdf` | 5-page report: official-repo setup & execution, CPU proof-of-concept results, agentic architecture, TwinEarth integration |
-| `splat_agent/` | Working agentic orchestration code (orchestrator, planner, QA gates, auto-troubleshooter, optional LLM advisor) |
-| `cli.py` | `plan` / `run --dry-run` / `diagnose <log>` commands |
-| `cpu_splat_poc.py` | Differentiable Gaussian Splatting trained for real on CPU (PyTorch), with measured PSNR |
-| `tests/test_agent.py` | 19 unit tests — all passing |
-| `run_official_3dgs_colab.ipynb` | One-click notebook that runs the **official** repo end-to-end on a free Colab T4 GPU |
-| `logs/` | Real execution logs from this machine (including the exact CUDA blocker) |
-| `results/` | POC target / render / error map + `poc_summary.json` |
+| **Planner** | Iterations, matcher, resolution, densification from dataset + VRAM |
+| **SfM** | COLMAP vs GLOMAP, GPS/RTK prior strength, alignment, quality gates, exact commands, hloc fallback |
+| **Cost / GPU router** | Runtime + USD quote per GPU, cheapest fitting GPU recommended |
+| **QA** | Predicted PSNR before training; publish gate (PSNR/SSIM/LPIPS) after |
+| **Geo** | Capture footprint (GeoJSON), area, OGC 3D Tiles 1.1 tileset |
+| **Troubleshooter** | Diagnoses known COLMAP/CUDA/training failures and applies the fix; guarded optional LLM advisor for unknown ones |
+| **Orchestrator** | Persistent job state, retry budgets, human escalation |
+
+Products from the same capture: Gaussian Splatting scene, browser 3D viewer,
+Cesium globe twin, **orthomosaic + DEM hillshade** (`results/orthomosaic.png`,
+`results/dem_hillshade.png`), mesh/LOD export, semantic layers, temporal
+change detection, share links with expiring signed tokens, 3D annotations,
+multi-scene 3D Tiles merging and incremental twin updates (only
+added/changed tiles re-stream).
 
 ## Honest execution status
 
@@ -24,42 +38,61 @@ was cloned and executed on the author's machine, which has **no CUDA GPU**.
 It stops at `ModuleNotFoundError: diff_gaussian_rasterization` because that
 rasteriser is a CUDA extension (Compute Capability ≥ 7.0 required) — see
 `logs/official_train_attempt_torch_cpu.log`. No training metrics are claimed
-for the official repo. Instead this submission provides (a) a real CPU
-Gaussian-Splatting optimisation with measured results, (b) tested agentic
-pipeline code, and (c) a Colab notebook that reproduces the full official
-pipeline on a free T4 in ~15 minutes.
+for the official repo. Instead this submission provides:
+
+1. a **real CPU Gaussian-Splatting optimisation** (PyTorch, differentiable)
+   improving PSNR **15.88 → 38.72 dB**, with target/render/error-map images
+   and the loss curve in `results/`;
+2. **tested agentic pipeline code** — 48 unit tests, all passing;
+3. a **one-click Colab notebook** that runs the complete official pipeline
+   (COLMAP → train → render → metrics) on a free T4 GPU;
+4. a **live deployed platform** (Render) with dashboard, REST API, job
+   store, decision logs, share links and annotations.
+
+## Repository map
+
+| Path | What it is |
+|---|---|
+| `Abhinav_Gupta_TwinEarth_Assignment.pdf` | 5-page report: official-repo setup & execution, CPU proof-of-concept results, agentic architecture, TwinEarth integration |
+| `splat_agent/` | Agents + platform: orchestrator, planner, SfM, QA, troubleshooter, cost, geo, orthomosaic/DEM, sharing, API |
+| `cli.py` | `plan` / `run --dry-run` / `diagnose <log>` commands |
+| `cpu_splat_poc.py` | Differentiable Gaussian Splatting trained for real on CPU |
+| `tests/` | 48 unit tests (`test_agent`, `test_platform`, `test_phase2`, `test_advanced`) |
+| `web/viewer.html`, `web/cesium.html` | Three.js PLY viewer; Cesium globe twin viewer (no token needed) |
+| `results/` | POC images, scene PLY/OBJ/LOD, orthomosaic, DEM, demo video |
+| `deploy/` | Kubernetes GPU-worker manifest, PostGIS catalogue schema |
+| `ROADMAP.md` | Assignment → product roadmap, phase by phase |
 
 ## Quick start
 
 ```bash
-python -m venv .venv && .venv/bin/pip install numpy matplotlib pillow reportlab
-.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
-.venv/bin/python -m unittest discover -s tests -v      # 11 tests
-.venv/bin/python cli.py plan --images 240 --megapixels 12 --vram 16 --scene aerial
-.venv/bin/python cli.py run --dataset data/site1 --output out/site1 --dry-run
-.venv/bin/python cli.py diagnose logs/official_train_attempt.log
-.venv/bin/python cpu_splat_poc.py                       # CPU splatting POC
+pip install -r requirements.txt httpx
+python -m unittest discover -s tests -v          # 48 tests
+uvicorn splat_agent.api:app --reload             # dashboard /, docs /docs
+python cli.py plan --images 240 --megapixels 12 --vram 16 --scene aerial
+python cli.py run --dataset data/site1 --output out/site1 --dry-run
+python cli.py diagnose logs/official_train_attempt.log
+```
+
+Create a job with RTK aerial capture (planner + SfM + cost + QA + geo in
+one call):
+
+```bash
+curl -X POST localhost:8000/jobs -H 'Content-Type: application/json' -d '{
+  "name": "IISER Bhopal campus", "scene_type": "aerial", "image_count": 240,
+  "megapixels": 12, "lat": 23.2869, "lon": 77.2708,
+  "gps_accuracy_m": 0.03, "has_rtk": true}'
 ```
 
 Optional LLM troubleshooting for unknown failures: set `LLM_API_KEY`
 (any OpenAI-compatible API), `LLM_BASE_URL`, `LLM_MODEL`. Without a key the
-pipeline is fully deterministic.
+pipeline is fully deterministic. Share-link signing uses
+`SPLATAGENT_SHARE_SECRET` (set it in production).
 
-## Platform (Phase 1)
+## Deployment
 
-This is growing from an assignment into a product — see `ROADMAP.md`.
-
-```bash
-pip install -r requirements.txt
-uvicorn splat_agent.api:app --reload   # dashboard at /, API docs at /docs
-```
-
-- **Dashboard + REST API** — create jobs, planner config, cost quote,
-  geo footprint + 3D Tiles attached automatically
-- **Job store** — SQLite persistence of state, metrics, decision log
-- **Geospatial module** — CRS footprint, OGC 3D Tiles tileset,
-  area/volume measurement, temporal change detection
-- **Cost agent** — GPU time/price quote + cheapest-fit GPU routing
-- **3D viewer** — `web/viewer.html` (Three.js) renders PLY point clouds;
-  demo asset at `results/scene.ply`
-- **Docker + CI** — `docker build -t splatagent .` ; GitHub Actions runs tests
+- **Render** (live): `render.yaml` blueprint, health check `/health`.
+- **Docker**: `docker build -t splatagent . && docker run -p 8000:8000 splatagent`
+- **Colab**: official 3DGS pipeline on a free T4 — `run_official_3dgs_colab.ipynb`.
+- **Scale-out design**: `deploy/k8s/splatagent.yaml` (GPU workers),
+  `deploy/postgis.sql` (spatial catalogue), Prometheus `/metrics`.

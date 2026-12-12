@@ -75,3 +75,57 @@ def change_detection(before: np.ndarray, after: np.ndarray,
     return {"changed_fraction": float(mask.mean()),
             "changed_pixels": int(mask.sum()),
             "mean_diff": float(diff.mean()), "mask": mask}
+
+
+def merge_tilesets(tilesets: list[dict]) -> dict:
+    """Merge per-scene 3D Tiles tilesets into one city-scale tileset.
+
+    Each scene becomes a child tile under a single root whose bounding
+    region is the union of the children — the multi-scene tiling step that
+    lets one viewer stream a whole city twin instead of one capture.
+    """
+    if not tilesets:
+        raise ValueError("at least one tileset is required")
+    children = [t["root"] for t in tilesets]
+    regions = [c["boundingVolume"]["region"] for c in children]
+    union = [min(r[0] for r in regions), min(r[1] for r in regions),
+             max(r[2] for r in regions), max(r[3] for r in regions),
+             min(r[4] for r in regions), max(r[5] for r in regions)]
+    return {
+        "asset": {"version": "1.1", "generator": "SplatAgent"},
+        "geometricError": max(t.get("geometricError", 0) for t in tilesets),
+        "root": {
+            "boundingVolume": {"region": union},
+            "geometricError": max(c.get("geometricError", 0) for c in children),
+            "refine": "ADD",
+            "children": children,
+            "extras": {"scenes": len(children), "crs": "EPSG:4979"},
+        },
+    }
+
+
+def tile_manifest(tiles: dict[str, dict]) -> dict[str, str]:
+    """Content hash per tile id — the basis for incremental twin updates."""
+    import hashlib
+    import json as _json
+
+    return {tile_id: hashlib.sha256(
+        _json.dumps(tile, sort_keys=True).encode()).hexdigest()[:16]
+        for tile_id, tile in tiles.items()}
+
+
+def incremental_update(old_manifest: dict[str, str],
+                       new_manifest: dict[str, str]) -> dict:
+    """Diff two tile manifests: only added/changed tiles need re-streaming."""
+    added = sorted(set(new_manifest) - set(old_manifest))
+    removed = sorted(set(old_manifest) - set(new_manifest))
+    changed = sorted(t for t in set(old_manifest) & set(new_manifest)
+                     if old_manifest[t] != new_manifest[t])
+    unchanged = sorted(t for t in set(old_manifest) & set(new_manifest)
+                       if old_manifest[t] == new_manifest[t])
+    total = max(len(new_manifest), 1)
+    return {
+        "added": added, "changed": changed, "removed": removed,
+        "unchanged": unchanged,
+        "rebuild_fraction": round((len(added) + len(changed)) / total, 4),
+    }

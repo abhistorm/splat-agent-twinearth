@@ -1,0 +1,13 @@
+{
+  "coverage": 0.7656,
+  "elevation_min": 1.867,
+  "elevation_max": 5.075,
+  "elevation_mean": 2.739,
+  "points": 12544,
+  "grid": 128,
+  "files": [
+    "orthomosaic.png",
+    "dem_hillshade.png",
+    "dem.npy"
+  ]
+}
