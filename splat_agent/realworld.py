@@ -224,7 +224,7 @@ def lonlat_to_local(lon: float, lat: float, bbox: dict,
 
 def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
                  buildings: list[dict], bbox: dict,
-                 grid: int = 256, vertical_exaggeration: float = 1.0
+                 grid: int = 320, vertical_exaggeration: float = 1.0
                  ) -> tuple[str, dict]:
     """Terrain point cloud coloured by satellite + extruded OSM buildings.
 
@@ -292,8 +292,8 @@ def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
         lats = [pt[1] for pt in footprint]
         base = terrain_y(sum(lons) / len(lons), sum(lats) / len(lats))
         # Filled roof: sample the footprint interior on a ~2.2 m grid.
-        step_lon = 2.2 / (111_320 * math.cos(math.radians(lat_mid)))
-        step_lat = 2.2 / 111_320
+        step_lon = 1.7 / (111_320 * math.cos(math.radians(lat_mid)))
+        step_lat = 1.7 / 111_320
         lon = min(lons)
         while lon <= max(lons):
             lat = min(lats)
@@ -310,7 +310,7 @@ def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
             x1, z1 = lonlat_to_local(lon1, lat1, bbox, width_m, depth_m)
             x2, z2 = lonlat_to_local(lon2, lat2, bbox, width_m, depth_m)
             edge = math.hypot(x2 - x1, z2 - z1)
-            steps = max(1, int(edge / 2.0))
+            steps = max(1, int(edge / 1.6))
             levels = max(2, int(height / 2.5))
             for si in range(steps + 1):
                 x = x1 + (x2 - x1) * si / steps
@@ -347,7 +347,7 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
     import matplotlib.pyplot as plt
     from PIL import ImageEnhance
 
-    grid = 150
+    grid = 175
     dem_small = np.asarray(
         Image.fromarray(dem.astype(np.float32), mode="F").resize(
             (grid, grid), Image.BILINEAR), dtype=np.float64)
