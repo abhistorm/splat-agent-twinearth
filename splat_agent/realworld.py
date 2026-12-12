@@ -20,6 +20,7 @@ import json
 import math
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -67,11 +68,14 @@ def fetch_satellite(lat: float, lon: float, zoom: int = 17,
     cx, cy = latlon_to_tile(lat, lon, zoom)
     x0, y0 = int(cx) - tiles // 2, int(cy) - tiles // 2
     canvas = Image.new("RGB", (tiles * 256, tiles * 256))
-    for dy in range(tiles):
-        for dx in range(tiles):
-            url = ("https://server.arcgisonline.com/ArcGIS/rest/services/"
-                   f"World_Imagery/MapServer/tile/{zoom}/{y0 + dy}/{x0 + dx}")
-            tile = Image.open(io.BytesIO(_fetch(url))).convert("RGB")
+    jobs = [(dx, dy) for dy in range(tiles) for dx in range(tiles)]
+    def grab(job):
+        dx, dy = job
+        url = ("https://server.arcgisonline.com/ArcGIS/rest/services/"
+               f"World_Imagery/MapServer/tile/{zoom}/{y0 + dy}/{x0 + dx}")
+        return dx, dy, Image.open(io.BytesIO(_fetch(url))).convert("RGB")
+    with ThreadPoolExecutor(max_workers=9) as pool:
+        for dx, dy, tile in pool.map(grab, jobs):
             canvas.paste(tile, (dx * 256, dy * 256))
     north, west = tile_to_latlon(x0, y0, zoom)
     south, east = tile_to_latlon(x0 + tiles, y0 + tiles, zoom)
@@ -96,11 +100,14 @@ def fetch_dem(bbox: dict, zoom: int = 15, size: int = 512) -> np.ndarray:
     x0, x1 = int(math.floor(x_west)), int(math.floor(x_east))
     y0, y1 = int(math.floor(y_north)), int(math.floor(y_south))
     canvas = Image.new("RGB", ((x1 - x0 + 1) * 256, (y1 - y0 + 1) * 256))
-    for ty in range(y0, y1 + 1):
-        for tx in range(x0, x1 + 1):
-            url = (f"https://s3.amazonaws.com/elevation-tiles-prod/"
-                   f"terrarium/{zoom}/{tx}/{ty}.png")
-            tile = Image.open(io.BytesIO(_fetch(url))).convert("RGB")
+    jobs = [(tx, ty) for ty in range(y0, y1 + 1) for tx in range(x0, x1 + 1)]
+    def grab(job):
+        tx, ty = job
+        url = (f"https://s3.amazonaws.com/elevation-tiles-prod/"
+               f"terrarium/{zoom}/{tx}/{ty}.png")
+        return tx, ty, Image.open(io.BytesIO(_fetch(url))).convert("RGB")
+    with ThreadPoolExecutor(max_workers=9) as pool:
+        for tx, ty, tile in pool.map(grab, jobs):
             canvas.paste(tile, ((tx - x0) * 256, (ty - y0) * 256))
     dem_full = decode_terrarium(np.asarray(canvas))
     # Crop to the exact bbox in tile-pixel space, then resample.
@@ -110,14 +117,59 @@ def fetch_dem(bbox: dict, zoom: int = 15, size: int = 512) -> np.ndarray:
     if crop.size == 0:
         raise ValueError("DEM crop empty — bbox outside terrain coverage")
     # Resample via PIL float mode.
+    lo, hi = np.percentile(crop, [0.5, 99.5])
+    crop = np.clip(crop, lo, hi)
     img = Image.fromarray(crop.astype(np.float32), mode="F")
     return np.asarray(img.resize((size, size), Image.BILINEAR),
                       dtype=np.float64)
 
 
+def _building_height(tags: dict) -> float:
+    for key in ("height", "building:height"):
+        if key in tags:
+            try:
+                return round(max(float(str(tags[key]).split()[0]), 2.5), 1)
+            except ValueError:
+                pass
+    try:
+        return round(max(float(tags.get("building:levels", 2)) * 3.0, 2.5), 1)
+    except (TypeError, ValueError):
+        return 6.0
+
+
+def fetch_buildings_osm_api(bbox: dict, timeout: int = 20) -> list[dict]:
+    """Building footprints from the OSM API map endpoint (ODbL).
+
+    Much faster and more reliable than Overpass for a small bbox.
+    """
+    import xml.etree.ElementTree as ET
+
+    url = ("https://api.openstreetmap.org/api/0.6/map?bbox="
+           f"{bbox['west']},{bbox['south']},{bbox['east']},{bbox['north']}")
+    root = ET.fromstring(_fetch(url, timeout=timeout))
+    nodes = {n.get("id"): (float(n.get("lon")), float(n.get("lat")))
+             for n in root.iter("node")}
+    buildings = []
+    for way in root.iter("way"):
+        tags = {t.get("k"): t.get("v") for t in way.iter("tag")}
+        if "building" not in tags or tags["building"] == "no":
+            continue
+        footprint = [list(nodes[nd.get("ref")]) for nd in way.iter("nd")
+                     if nd.get("ref") in nodes]
+        if len(footprint) >= 3:
+            buildings.append({"id": way.get("id"),
+                              "height_m": _building_height(tags),
+                              "footprint": footprint})
+    return buildings
+
+
 def fetch_buildings(bbox: dict, timeout: int = 60,
                     attempts: int = 3) -> list[dict]:
-    """OSM building footprints inside bbox via Overpass (ODbL)."""
+    """OSM building footprints inside bbox (OSM API, Overpass fallback)."""
+    try:
+        return fetch_buildings_osm_api(bbox, timeout=min(timeout, 20))
+    except Exception:
+        pass  # dense bbox / API limit -> Overpass below
     query = (
         "[out:json][timeout:25];"
         f"way[building]({bbox['south']},{bbox['west']},"

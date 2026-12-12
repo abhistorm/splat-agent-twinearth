@@ -284,7 +284,7 @@ def build_realworld(body: RealWorldIn):
         try:
             summary = realworld.build_realworld_twin(
                 body.lat, body.lon, body.name, out_dir, zoom=body.zoom,
-                buildings_timeout=25, buildings_attempts=2)
+                buildings_timeout=12, buildings_attempts=1)
         except Exception as exc:  # upstream tile/terrain service issue
             raise HTTPException(
                 502, f"Could not fetch real data for this place: {exc}"
@@ -383,8 +383,9 @@ M.Tech Data Science &amp; AI, IIT Patna, for the TwinEarth.ai assignment.</p>
 <a href="https://github.com/abhistorm/splat-agent-twinearth">GitHub</a> ·
 <a href="/results/splatagent_demo.mp4">Demo video</a></p></header>
 <main>
-<section class=card><h3>🗺️ Map par jagah select karo — agent uska 2D/3D twin banayega</h3>
-<p>Map par kahin bhi <b>click</b> karo, ya jagah ka naam search karo. Phir
+<section class=card><h3>🗺️ Pura world map — kahin ki bhi jagah select karo, agent uska 2D/3D twin banayega</h3>
+<p>Ye <b>poori duniya</b> ka map hai — zoom out karke kisi bhi desh/sheher par
+<b>click</b> karo, ya jagah ka naam search karo. Phir
 <b>Build Twin</b> dabao — agent real satellite photo, real terrain (DEM) aur
 real buildings lekar us jagah ka 2D orthomosaic + 3D model bana dega.</p>
 <div style="display:flex;flex-wrap:wrap;gap:.3rem;align-items:center">
@@ -397,6 +398,15 @@ real buildings lekar us jagah ka 2D orthomosaic + 3D model bana dega.</p>
 <button id=buildBtn onclick=buildTwin() style="font-weight:700">🤖 Agent: Build 2D/3D Twin</button>
 </div>
 <p id=selected>📍 Selected: <b>IISER Bhopal</b> (23.2886, 77.2757) — map par click karke badlo</p>
+<div style="display:flex;flex-wrap:wrap;gap:.3rem;margin:.4rem 0">
+<span style="color:var(--mut);font-size:.9rem">Try karo:</span>
+<button onclick="preset(27.1751,78.0421,'Taj Mahal')">🇮🇳 Taj Mahal</button>
+<button onclick="preset(48.8584,2.2945,'Eiffel Tower')">🇫🇷 Eiffel Tower</button>
+<button onclick="preset(40.6892,-74.0445,'Statue of Liberty')">🇺🇸 Statue of Liberty</button>
+<button onclick="preset(25.1972,55.2744,'Burj Khalifa')">🇦🇪 Burj Khalifa</button>
+<button onclick="preset(-33.8568,151.2153,'Sydney Opera House')">🇦🇺 Sydney</button>
+<button onclick="preset(35.6595,139.7005,'Shibuya Tokyo')">🇯🇵 Tokyo</button>
+</div>
 <div id=map></div>
 <p id=twinStatus></p>
 <div id=twinResult>
@@ -419,9 +429,9 @@ real buildings lekar us jagah ka 2D orthomosaic + 3D model bana dega.</p>
 <button onclick=create()>Run agents</button>
 <div id=jobs></div><pre id=out>Agent output will appear here.</pre></section>
 <section class=grid>
-<div class=card><h3>Real-world 2D orthomosaic — IISER Bhopal</h3><img src="/results/realworld/orthomosaic_real.png" alt="IISER Bhopal satellite orthomosaic">
+<div class=card><h3>Example: Real-world 2D orthomosaic — IISER Bhopal</h3><img src="/results/realworld/orthomosaic_real.png" alt="IISER Bhopal satellite orthomosaic">
 <p>Real satellite imagery (Esri World Imagery, 1.1 m/px) stitched over 843×843 m. Sources in /demo/realworld.</p></div>
-<div class=card><h3>Real-world 3D model — IISER Bhopal</h3><img src="/results/realworld/preview_3d_real.png" alt="IISER Bhopal 3D terrain">
+<div class=card><h3>Example: Real-world 3D model — IISER Bhopal</h3><img src="/results/realworld/preview_3d_real.png" alt="IISER Bhopal 3D terrain">
 <p>Real terrain (518–562 m elevation) draped with satellite imagery + 34 OSM buildings extruded in the PLY. <a href="/web/viewer.html?file=/results/realworld/scene_real.ply">Open interactive 3D</a></p></div>
 <div class=card><h3>Real DEM hillshade</h3><img src="/results/realworld/dem_real.png" alt="DEM hillshade">
 <p>Digital elevation model from AWS Terrain Tiles — flood, volume and change-detection ready.</p></div>
@@ -442,7 +452,7 @@ const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
 const satellite=L.tileLayer(
  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
  {attribution:'Esri, Maxar, Earthstar Geographics',maxZoom:19});
-const map=L.map('map',{layers:[satellite]}).setView([sel.lat,sel.lon],15);
+const map=L.map('map',{layers:[satellite],worldCopyJump:true,minZoom:2}).setView([24,60],3);
 L.control.layers({'Satellite':satellite,'Map':street}).addTo(map);
 let marker=L.marker([sel.lat,sel.lon]).addTo(map);
 let box=null;
@@ -478,16 +488,19 @@ async function searchPlace(){
   $('twinStatus').textContent='✅ Mil gayi! Ab Build Twin dabao.';
  }catch(_){$('twinStatus').textContent='❌ Search fail, map par click karke select karo.';}}
 $('placeSearch').addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace();});
+function preset(lat,lon,name){map.setView([lat,lon],15);select(lat,lon,name);buildTwin();}
 async function buildTwin(){
  const btn=$('buildBtn'); btn.disabled=true;
  $('twinStatus').innerHTML='<span class=spin></span> 🤖 Agent kaam kar raha hai — '+
-  'satellite photo, terrain aur buildings la raha hai… (20–50 second)';
+  'satellite photo, terrain aur buildings la raha hai… (15–40 second)';
  $('twinResult').style.display='none';
  try{
-  const r=await fetch('/realworld/build',{method:'POST',
+  const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),55000);
+  const r=await fetch('/realworld/build',{method:'POST',signal:ctrl.signal,
    headers:{'Content-Type':'application/json'},
    body:JSON.stringify({lat:sel.lat,lon:sel.lon,name:sel.name,
     zoom:+$('areaZoom').value})});
+  clearTimeout(timer);
   const j=await r.json();
   if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
   $('twinTitle').textContent='✅ '+j.name+' — 2D/3D twin ready!';
@@ -501,7 +514,9 @@ async function buildTwin(){
   $('twinStatus').textContent='🎉 Ho gaya! Neeche 2D photo, 3D model aur DEM hai.';
   $('twinResult').scrollIntoView({behavior:'smooth'});
  }catch(err){
-  $('twinStatus').textContent='❌ Build fail: '+err.message+' — dobara try karo.';
+  $('twinStatus').textContent=err.name==='AbortError'
+   ?'❌ Zyada time lag gaya — ek baar phir Build dabao, dusri baar cache se turant aayega.'
+   :'❌ Build fail: '+err.message+' — dobara try karo.';
  }finally{btn.disabled=false;}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function create(){
