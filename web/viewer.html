@@ -12,7 +12,8 @@ padding:.8rem 1rem;border-radius:.6rem;z-index:2;line-height:1.5}
 <div id="hud"><b>SplatAgent 3D Viewer</b><br>
 Drag to orbit · scroll/pinch to zoom<br>
 <span id="status">⏳ Loading 3D model…</span><br>
-<input type="file" id="file" accept=".ply"></div>
+<input type="file" id="file" accept=".ply"><br>
+<button id="dl" disabled>⬇ Download 3D model (.ply)</button></div>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -27,7 +28,15 @@ document.body.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 
+let plyText='';
+document.getElementById('dl').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([plyText], {type:'model/ply'}));
+  a.download = 'splatagent-3d-model.ply'; a.click();
+};
 function showPLY(text){
+  plyText = text;
+  document.getElementById('dl').disabled = false;
   const lines = text.split('\n');
   const start = lines.indexOf('end_header') + 1;
   const pos = [], col = [];

@@ -285,3 +285,6 @@ class TestMapBuildAgent(unittest.TestCase):
         self.assertIn("buildTwin", html)
         self.assertIn("/realworld/build", html)
         self.assertIn("Whole-world map", html)
+        self.assertIn("Download everything", html)
+        self.assertIn("dlPly", html)
+        self.assertIn("jszip", html)

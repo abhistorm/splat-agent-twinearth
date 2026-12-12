@@ -368,6 +368,7 @@ DASHBOARD = """<!doctype html><html lang=en><head><meta charset=utf-8>
 <title>SplatAgent — Agentic Digital Twin Pipeline</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
 <style>
 :root{--bg:#0b120e;--card:#12211a;--line:#24513a;--ink:#e6f2ea;--mut:#9fc4ae;--acc:#35c26e}
 *{box-sizing:border-box}body{font-family:system-ui;margin:0;background:var(--bg);color:var(--ink)}
@@ -380,7 +381,10 @@ main{max-width:1080px;margin:auto;padding:0 1.2rem 2.5rem;display:grid;gap:1rem}
 .card h3{margin:.1rem 0 .5rem;color:#a9e6c3}.card p{color:var(--mut);font-size:.92rem;line-height:1.45}
 input,select,button,textarea{padding:.55rem;margin:.2rem;max-width:100%;border-radius:.45rem;border:1px solid var(--line);
 background:#0e1a13;color:var(--ink)}button{background:#1a6b3c;color:#fff;cursor:pointer;border:0}
-button:hover{background:#22854c}pre{background:#0e1a13;padding:1rem;overflow:auto;white-space:pre-wrap;word-break:break-word;border-radius:.6rem;
+button:hover{background:#22854c}
+.dl{display:inline-block;margin-top:.5rem;background:#1a6b3c;color:#fff;
+padding:.5rem .9rem;border-radius:.45rem;text-decoration:none;font-weight:600}
+.dl:hover{background:#22854c}pre{background:#0e1a13;padding:1rem;overflow:auto;white-space:pre-wrap;word-break:break-word;border-radius:.6rem;
 font-size:.82rem;max-height:420px}a{color:#7fd6a4}.job{border-top:1px solid var(--line);padding:.6rem 0}
 img{width:100%;border-radius:.6rem;border:1px solid var(--line)}
 #map{height:min(430px,60vh);border-radius:.7rem;border:1px solid var(--line);z-index:0}
@@ -398,7 +402,7 @@ M.Tech Data Science &amp; AI, IIT Patna, for the TwinEarth.ai assignment.</p>
 <p><a href="/docs">API docs</a> · <a href="/web/viewer.html">3D viewer</a> ·
 <a href="/web/cesium.html">Cesium twin viewer</a> ·
 <a href="https://github.com/abhistorm/splat-agent-twinearth">GitHub</a> ·
-<a href="/results/splatagent_demo.mp4">Demo video</a></p></header>
+<a href="/results/splatagent_demo.mp4">Demo video</a> · <a href="/results/splatagent_demo.mp4" download>⬇ Download video</a></p></header>
 <main>
 <section class=card><h3>🗺️ Whole-world map — select any place, the agent builds its 2D/3D twin</h3>
 <p>This map covers the <b>whole Earth</b> — zoom out and <b>click</b> any
@@ -428,11 +432,17 @@ country or city, or search for a place by name. Then press
 <p id=twinStatus></p>
 <div id=twinResult>
 <h3 id=twinTitle></h3><p id=twinMeta></p>
+<button id=dlZip onclick=downloadZip() style="font-weight:700">⬇ Download everything (.zip)</button>
+<a class=dl id=dlSummary download>⬇ Download summary (.json)</a>
 <div class=grid>
-<div class=card><h3>2D Orthomosaic (satellite)</h3><img id=twinOrtho alt="Satellite orthomosaic"></div>
+<div class=card><h3>2D Orthomosaic (satellite)</h3><img id=twinOrtho alt="Satellite orthomosaic">
+<br><a class=dl id=dlOrtho download>⬇ Download 2D image</a></div>
 <div class=card><h3>3D Model</h3><img id=twin3d alt="3D model preview">
-<p><a id=twinViewer href="#" target=_blank>▶ Open interactive 3D (drag to orbit)</a></p></div>
-<div class=card><h3>DEM (elevation)</h3><img id=twinDem alt="DEM hillshade"></div>
+<p><a id=twinViewer href="#" target=_blank>▶ Open interactive 3D (drag to orbit)</a></p>
+<a class=dl id=dlPly download>⬇ Download 3D model (.ply)</a>
+<a class=dl id=dlPreview download>⬇ Download 3D image</a></div>
+<div class=card><h3>DEM (elevation)</h3><img id=twinDem alt="DEM hillshade">
+<br><a class=dl id=dlDem download>⬇ Download DEM</a></div>
 </div></div></section>
 <section class=card><h3>Create a reconstruction job</h3>
 <input id=name value="IISER Bhopal campus" size=24>
@@ -447,11 +457,14 @@ country or city, or search for a place by name. Then press
 <div id=jobs></div><pre id=out>Agent output will appear here.</pre></section>
 <section class=grid>
 <div class=card><h3>Example: Real-world 2D orthomosaic — IISER Bhopal</h3><img src="/results/realworld/orthomosaic_real.png" alt="IISER Bhopal satellite orthomosaic">
-<p>Real satellite imagery (Esri World Imagery, 1.1 m/px) stitched over 843×843 m. Sources in /demo/realworld.</p></div>
+<p>Real satellite imagery (Esri World Imagery, 1.1 m/px) stitched over 843×843 m. Sources in /demo/realworld.</p>
+<a class=dl href="/results/realworld/orthomosaic_real.png" download>⬇ Download</a></div>
 <div class=card><h3>Example: Real-world 3D model — IISER Bhopal</h3><img src="/results/realworld/preview_3d_real.png" alt="IISER Bhopal 3D terrain">
-<p>Real terrain (518–562 m elevation) draped with satellite imagery + 34 OSM buildings extruded in the PLY. <a href="/web/viewer.html?file=/results/realworld/scene_real.ply">Open interactive 3D</a></p></div>
+<p>Real terrain (518–562 m elevation) draped with satellite imagery + 34 OSM buildings extruded in the PLY. <a href="/web/viewer.html?file=/results/realworld/scene_real.ply">Open interactive 3D</a></p>
+<a class=dl href="/results/realworld/scene_real.ply" download>⬇ Download 3D model (.ply)</a></div>
 <div class=card><h3>Real DEM hillshade</h3><img src="/results/realworld/dem_real.png" alt="DEM hillshade">
-<p>Digital elevation model from AWS Terrain Tiles — flood, volume and change-detection ready.</p></div>
+<p>Digital elevation model from AWS Terrain Tiles — flood, volume and change-detection ready.</p>
+<a class=dl href="/results/realworld/dem_real.png" download>⬇ Download</a></div>
 <div class=card><h3>What the agents do</h3><p>Planner picks iterations/matcher ·
 SfM agent chooses COLMAP vs GLOMAP and GPS-prior strength · Cost agent routes
 to the cheapest fitting GPU · QA predicts PSNR before training · Geo agent
@@ -464,6 +477,7 @@ attaches footprint + 3D Tiles · Troubleshooter auto-fixes known failures.</p></
 <script>
 const $=id=>document.getElementById(id);
 let sel={lat:23.2886,lon:77.2757,name:'IISER Bhopal'};
+let lastBuild=null, plyText='';
 const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
  {attribution:'© OpenStreetMap contributors',maxZoom:19});
 const satellite=L.tileLayer(
@@ -506,6 +520,24 @@ async function searchPlace(){
  }catch(_){$('twinStatus').textContent='❌ Search failed — click the map to select a place.';}}
 $('placeSearch').addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace();});
 function preset(lat,lon,name){map.setView([lat,lon],15);select(lat,lon,name);buildTwin();}
+async function downloadZip(){
+ if(!lastBuild)return;
+ const btn=$('dlZip'); btn.disabled=true; btn.textContent='⏳ Preparing ZIP…';
+ try{
+  const zip=new JSZip(); const slug=lastBuild.slug||'twin';
+  const add=async(name,dataUrl)=>{
+    zip.file(name,await (await fetch(dataUrl)).blob());};
+  await add(slug+'-orthomosaic.jpg',lastBuild.orthomosaic_url);
+  await add(slug+'-3d-preview.jpg',lastBuild.preview_3d_url);
+  await add(slug+'-dem.jpg',lastBuild.dem_url);
+  zip.file(slug+'-3d-model.ply',plyText);
+  zip.file(slug+'-summary.json',JSON.stringify(lastBuild,(k,v)=>
+    k.endsWith('_url')||k==='ply_gzip_b64'?undefined:v,2));
+  const blob=await zip.generateAsync({type:'blob'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=slug+'-twin.zip'; a.click();
+ }finally{btn.disabled=false;
+  btn.textContent='⬇ Download everything (.zip)';}}
 async function buildTwin(){
  const btn=$('buildBtn'); btn.disabled=true;
  $('twinStatus').innerHTML='<span class=spin></span> 🤖 Agent is working — '+
@@ -527,6 +559,22 @@ async function buildTwin(){
    j.ground_resolution_m+' m/pixel'+(j.cached?' · (cached, instant)':'');
   $('twinOrtho').src=j.orthomosaic_url; $('twin3d').src=j.preview_3d_url;
   $('twinDem').src=j.dem_url; $('twinViewer').href=j.viewer_url;
+  lastBuild=j;
+  const slug=j.slug||'twin';
+  const setDl=(id,href,name)=>{const a=$(id);a.href=href;a.download=name;};
+  setDl('dlOrtho',j.orthomosaic_url,slug+'-orthomosaic.jpg');
+  setDl('dlPreview',j.preview_3d_url,slug+'-3d-preview.jpg');
+  setDl('dlDem',j.dem_url,slug+'-dem.jpg');
+  setDl('dlSummary','data:application/json;charset=utf-8,'+
+    encodeURIComponent(JSON.stringify(j,(k,v)=>
+      k.endsWith('_url')||k==='ply_gzip_b64'?undefined:v,2)),
+    slug+'-summary.json');
+  // PLY: decompress once, offer as a downloadable blob.
+  const bytes=Uint8Array.from(atob(j.ply_gzip_b64),c=>c.charCodeAt(0));
+  plyText=await new Response(new Blob([bytes]).stream()
+    .pipeThrough(new DecompressionStream('gzip'))).text();
+  setDl('dlPly',URL.createObjectURL(
+    new Blob([plyText],{type:'model/ply'})),slug+'-3d-model.ply');
   $('twinResult').style.display='block';
   $('twinStatus').textContent='🎉 Done! The 2D image, 3D model and DEM are below.';
   $('twinResult').scrollIntoView({behavior:'smooth'});
