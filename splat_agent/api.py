@@ -441,6 +441,10 @@ def prometheus_metrics():
 DASHBOARD = """<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <title>SplatAgent — Agentic Digital Twin Pipeline</title>
+<meta name="description" content="Agentic AI for 3D Gaussian Splatting and digital twins: whole-world 2D/3D twin builder, upload agent, photo-to-3D and AI assistant. Official 3DGS on Colab T4: PSNR 25.50, SSIM 0.885.">
+<meta property="og:title" content="SplatAgent — Agentic Digital Twin Pipeline">
+<meta property="og:description" content="Select any place on Earth, the agent builds its 2D orthomosaic, DEM and 3D twin.">
+<meta property="og:image" content="https://splatagent.vercel.app/results/realworld/preview_3d_real.jpg">
 <link rel="stylesheet" href="/web/vendor/leaflet.css">
 <script src="/web/vendor/leaflet.js"></script>
 <script src="/web/vendor/jszip.min.js"></script>
@@ -517,7 +521,7 @@ country or city, or search for a place by name. Then press
 <p><a id=twinViewer href="#" target=_blank>▶ Open interactive 3D (drag to orbit)</a></p>
 <a class=dl id=dlPly download>⬇ Download 3D model (.ply)</a>
 <a class=dl id=dlPreview download>⬇ Download 3D image</a></div>
-<div class=card><h3>DEM (elevation)</h3><img id=twinDem alt="DEM hillshade">
+<div class=card><h3>DEM (elevation)</h3><img id=twinDem alt="DEM 3D elevation model">
 <br><a class=dl id=dlDem download>⬇ Download DEM</a></div>
 </div></div></section>
 <section class=card><h3>📤 Upload your photos — the agent runs the pipeline</h3>
@@ -556,7 +560,7 @@ photos. The AI answers using the latest build/upload context.</p>
 <div class=card><h3>Example: Real-world 3D model — IISER Bhopal</h3><img src="/results/realworld/preview_3d_real.png" alt="IISER Bhopal 3D terrain">
 <p>Real terrain (519–561 m elevation) draped with satellite imagery + 34 OSM buildings extruded in the PLY. <a href="/web/viewer.html?file=/results/realworld/scene_real.ply">Open interactive 3D</a></p>
 <a class=dl href="/results/realworld/scene_real.ply" download>⬇ Download 3D model (.ply)</a></div>
-<div class=card><h3>Real DEM hillshade</h3><img src="/results/realworld/dem_real.png" alt="DEM hillshade">
+<div class=card><h3>DEM — 3D elevation model</h3><img src="/results/realworld/dem_real.png" alt="DEM 3D elevation model">
 <p>Digital elevation model from AWS Terrain Tiles — flood, volume and change-detection ready.</p>
 <a class=dl href="/results/realworld/dem_real.png" download>⬇ Download</a></div>
 <div class=card><h3>What the agents do</h3><p>Planner picks iterations/matcher ·
@@ -570,7 +574,7 @@ fails, paste its log here and the agent tells you the cause and the fix.</p>
 <textarea id=log rows=3 style="width:96%" placeholder="Paste a COLMAP / training log here… (example: ModuleNotFoundError: No module named 'diff_gaussian_rasterization')"></textarea>
 <br><button onclick=diagnose()>Diagnose</button>
 <div id=diagResult></div></section>
-<p style='color:var(--mut);font-size:.85rem'>SplatAgent v1.0 · If anything looks old, close this tab and reopen the site.</p></main>
+<p style='color:var(--mut);font-size:.85rem'>SplatAgent v1.0 · Built by Abhinav Gupta, M.Tech Data Science &amp; AI, IIT Patna · <a href="https://github.com/abhistorm/splat-agent-twinearth">GitHub</a> · Data: Esri World Imagery, AWS Terrain Tiles, © OpenStreetMap contributors</p></main>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

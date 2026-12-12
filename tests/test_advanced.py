@@ -159,7 +159,7 @@ class TestAdvancedAPI(unittest.TestCase):
 
         from splat_agent.api import app
         client = TestClient(app)
-        self.assertEqual(client.get("/health").json()["version"], "0.4.0")
+        self.assertEqual(client.get("/health").json()["version"], "1.0.0")
         self.assertEqual(
             client.post("/sfm/plan", json={"image_count": 2000}).json()["engine"],
             "glomap")
