@@ -470,9 +470,12 @@ SfM agent chooses COLMAP vs GLOMAP and GPS-prior strength · Cost agent routes
 to the cheapest fitting GPU · QA predicts PSNR before training · Geo agent
 attaches footprint + 3D Tiles · Troubleshooter auto-fixes known failures.</p></div>
 </section>
-<section class=card><h3>Diagnose a failed run</h3>
-<textarea id=log rows=3 style="width:96%" placeholder="Paste a COLMAP / training log…">ModuleNotFoundError: No module named 'diff_gaussian_rasterization'</textarea>
-<button onclick=diagnose()>Diagnose</button></section>
+<section class=card><h3>🩺 Troubleshooter — diagnose a failed run</h3>
+<p>This is a helper tool, not an error: if a COLMAP / training run ever
+fails, paste its log here and the agent tells you the cause and the fix.</p>
+<textarea id=log rows=3 style="width:96%" placeholder="Paste a COLMAP / training log here… (example: ModuleNotFoundError: No module named 'diff_gaussian_rasterization')"></textarea>
+<br><button onclick=diagnose()>Diagnose</button>
+<div id=diagResult></div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -594,9 +597,16 @@ async function create(){
  $('out').textContent=JSON.stringify({decisions:j.decisions,sfm:j.metrics.sfm,
   quote:j.metrics.quote,predicted_quality:j.metrics.predicted_quality},null,2); load();}
 async function diagnose(){
+ const log=$('log').value.trim();
+ if(!log){$('diagResult').innerHTML='<p>ℹ️ Paste an error log in the box above first — or try this example: <code>ModuleNotFoundError: diff_gaussian_rasterization</code></p>';return;}
+ $('diagResult').innerHTML='<p><span class=spin></span> Diagnosing…</p>';
  const r=await fetch('/diagnose',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({log:$('log').value})});
- $('out').textContent=JSON.stringify(await r.json(),null,2);}
+  body:JSON.stringify({log})});
+ const j=await r.json();
+ $('diagResult').innerHTML=j.problem==='unknown'
+  ?'<p>🤔 This error is not in the agent's known list — send the full log and it will be escalated to a human.</p>'
+  :'<p>✅ <b>Problem:</b> '+esc(j.problem)+'</p><p>🛠️ <b>Fix:</b> '+esc(j.action)+
+   '</p><p>↩️ <b>Retry stage:</b> '+esc(j.retry_stage||'-')+'</p>';}
 async function load(){const jobs=await(await fetch('/jobs')).json();
  $('jobs').innerHTML=jobs.slice(0,8).map(j=>
  `<div class=job><b>${esc(j.name)}</b> · ${esc(j.scene_type)} · stage: ${esc(j.stage)}

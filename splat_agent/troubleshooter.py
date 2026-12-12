@@ -36,13 +36,12 @@ _RULES: list[tuple[str, Remediation]] = [
                  "restart from last checkpoint with halved position LR "
                  "and gradient clipping",
                  {"position_lr_init": 0.00008}, "training")),
-    (r"ModuleNotFoundError: No module named '(diff_gaussian_rasterization|"
-     r"simple_knn|fused_ssim)'",
+    (r"(diff_gaussian_rasterization|simple_knn|fused_ssim)",
      Remediation("CUDA extension submodule not built",
                  "git submodule update --init --recursive, then pip install "
                  "the three submodules against the matching CUDA toolkit",
                  {}, "config")),
-    (r"No module named 'torch'|CUDA.*not available|no CUDA-capable device",
+    (r"No module named '?torch|CUDA.*not available|no CUDA-capable device",
      Remediation("no CUDA GPU / PyTorch in this environment",
                  "route the job to a GPU worker (Compute Capability >= 7.0); "
                  "3DGS rasterisation cannot run on CPU",
