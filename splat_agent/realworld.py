@@ -224,7 +224,7 @@ def lonlat_to_local(lon: float, lat: float, bbox: dict,
 
 def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
                  buildings: list[dict], bbox: dict,
-                 grid: int = 320, vertical_exaggeration: float = 1.0
+                 grid: int = 288, vertical_exaggeration: float = 1.0
                  ) -> tuple[str, dict]:
     """Terrain point cloud coloured by satellite + extruded OSM buildings.
 
@@ -292,8 +292,9 @@ def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
         lats = [pt[1] for pt in footprint]
         base = terrain_y(sum(lons) / len(lons), sum(lats) / len(lats))
         # Filled roof: sample the footprint interior on a ~2.2 m grid.
-        step_lon = 1.7 / (111_320 * math.cos(math.radians(lat_mid)))
-        step_lat = 1.7 / 111_320
+        roof_step = 1.7 if len(buildings) < 250 else 2.6
+        step_lon = roof_step / (111_320 * math.cos(math.radians(lat_mid)))
+        step_lat = roof_step / 111_320
         lon = min(lons)
         while lon <= max(lons):
             lat = min(lats)
