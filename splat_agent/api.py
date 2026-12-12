@@ -6,6 +6,8 @@ Live: https://splatagent.onrender.com
 """
 from __future__ import annotations
 
+import base64
+import gzip
 import hashlib
 import json
 import os
@@ -261,7 +263,15 @@ class RealWorldIn(BaseModel):
 
 _GENERATED_FILES = {"orthomosaic_real.png", "dem_real.png",
                     "preview_3d_real.png", "scene_real.ply",
-                    "realworld_summary.json"}
+                    "orthomosaic_real.jpg", "dem_real.jpg",
+                    "preview_3d_real.jpg", "realworld_summary.json"}
+
+
+def _data_url(path: Path) -> str:
+    """Image as a data URL — reliable on serverless, where each request
+    may land on a different instance with an empty /tmp."""
+    return ("data:image/jpeg;base64,"
+            + base64.b64encode(path.read_bytes()).decode())
 
 
 @app.post("/realworld/build")
@@ -292,12 +302,19 @@ def build_realworld(body: RealWorldIn):
     else:
         summary = json.loads(summary_path.read_text())
     base = f"/realworld/files/{slug}"
+    ply_gzip_b64 = base64.b64encode(gzip.compress(
+        (out_dir / "scene_real.ply").read_bytes(), compresslevel=6)
+    ).decode()
     return {**summary, "slug": slug, "cached": cached,
-            "orthomosaic_url": f"{base}/orthomosaic_real.png",
-            "dem_url": f"{base}/dem_real.png",
-            "preview_3d_url": f"{base}/preview_3d_real.png",
+            "orthomosaic_url": _data_url(out_dir / "orthomosaic_real.jpg"),
+            "dem_url": _data_url(out_dir / "dem_real.jpg"),
+            "preview_3d_url": _data_url(out_dir / "preview_3d_real.jpg"),
             "scene_3d_url": f"{base}/scene_real.ply",
-            "viewer_url": f"/web/viewer.html?file={base}/scene_real.ply"}
+            "ply_gzip_b64": ply_gzip_b64,
+            "viewer_url": ("/web/viewer.html?lat=" + str(body.lat)
+                           + "&lon=" + str(body.lon)
+                           + "&zoom=" + str(body.zoom)
+                           + "&name=" + body.name.replace(" ", "%20"))}
 
 
 @app.get("/realworld/files/{slug}/{filename}")
@@ -358,15 +375,15 @@ header{padding:2rem 1.2rem 1rem;max-width:1080px;margin:auto}
 h1{color:#7fd6a4;margin:.2rem 0;font-size:clamp(1.6rem,4vw,2.4rem)}
 .sub{color:var(--mut);max-width:760px;line-height:1.5}
 main{max-width:1080px;margin:auto;padding:0 1.2rem 2.5rem;display:grid;gap:1rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:1rem}
 .card{background:var(--card);border:1px solid var(--line);padding:1rem;border-radius:.8rem}
 .card h3{margin:.1rem 0 .5rem;color:#a9e6c3}.card p{color:var(--mut);font-size:.92rem;line-height:1.45}
-input,select,button,textarea{padding:.55rem;margin:.2rem;border-radius:.45rem;border:1px solid var(--line);
+input,select,button,textarea{padding:.55rem;margin:.2rem;max-width:100%;border-radius:.45rem;border:1px solid var(--line);
 background:#0e1a13;color:var(--ink)}button{background:#1a6b3c;color:#fff;cursor:pointer;border:0}
-button:hover{background:#22854c}pre{background:#0e1a13;padding:1rem;overflow:auto;border-radius:.6rem;
+button:hover{background:#22854c}pre{background:#0e1a13;padding:1rem;overflow:auto;white-space:pre-wrap;word-break:break-word;border-radius:.6rem;
 font-size:.82rem;max-height:420px}a{color:#7fd6a4}.job{border-top:1px solid var(--line);padding:.6rem 0}
 img{width:100%;border-radius:.6rem;border:1px solid var(--line)}
-#map{height:430px;border-radius:.7rem;border:1px solid var(--line);z-index:0}
+#map{height:min(430px,60vh);border-radius:.7rem;border:1px solid var(--line);z-index:0}
 #twinResult{display:none}#twinResult .grid{margin-top:1rem}
 .spin{display:inline-block;width:1rem;height:1rem;border:3px solid var(--line);
 border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite;
@@ -383,23 +400,23 @@ M.Tech Data Science &amp; AI, IIT Patna, for the TwinEarth.ai assignment.</p>
 <a href="https://github.com/abhistorm/splat-agent-twinearth">GitHub</a> ·
 <a href="/results/splatagent_demo.mp4">Demo video</a></p></header>
 <main>
-<section class=card><h3>🗺️ Pura world map — kahin ki bhi jagah select karo, agent uska 2D/3D twin banayega</h3>
-<p>Ye <b>poori duniya</b> ka map hai — zoom out karke kisi bhi desh/sheher par
-<b>click</b> karo, ya jagah ka naam search karo. Phir
-<b>Build Twin</b> dabao — agent real satellite photo, real terrain (DEM) aur
-real buildings lekar us jagah ka 2D orthomosaic + 3D model bana dega.</p>
+<section class=card><h3>🗺️ Whole-world map — select any place, the agent builds its 2D/3D twin</h3>
+<p>This map covers the <b>whole Earth</b> — zoom out and <b>click</b> any
+country or city, or search for a place by name. Then press
+<b>Build Twin</b> and the agent fetches real satellite imagery, real terrain
+(DEM) and real buildings to build that place's 2D orthomosaic + 3D model.</p>
 <div style="display:flex;flex-wrap:wrap;gap:.3rem;align-items:center">
-<input id=placeSearch placeholder="Jagah search karo — e.g. IIT Patna, Taj Mahal…" size=34>
+<input id=placeSearch placeholder="Search a place — e.g. IIT Patna, Taj Mahal…" size=34>
 <button onclick=searchPlace()>Search</button>
 <label>Area <select id=areaZoom>
-<option value=16>Bada (~1.7 km)</option>
+<option value=16>Large (~1.7 km)</option>
 <option value=17 selected>Medium (~850 m)</option>
-<option value=18>Chhota (~420 m, zyada detail)</option></select></label>
+<option value=18>Small (~420 m, more detail)</option></select></label>
 <button id=buildBtn onclick=buildTwin() style="font-weight:700">🤖 Agent: Build 2D/3D Twin</button>
 </div>
-<p id=selected>📍 Selected: <b>IISER Bhopal</b> (23.2886, 77.2757) — map par click karke badlo</p>
+<p id=selected>📍 Selected: <b>IISER Bhopal</b> (23.2886, 77.2757) — click the map to change it</p>
 <div style="display:flex;flex-wrap:wrap;gap:.3rem;margin:.4rem 0">
-<span style="color:var(--mut);font-size:.9rem">Try karo:</span>
+<span style="color:var(--mut);font-size:.9rem">Try:</span>
 <button onclick="preset(27.1751,78.0421,'Taj Mahal')">🇮🇳 Taj Mahal</button>
 <button onclick="preset(48.8584,2.2945,'Eiffel Tower')">🇫🇷 Eiffel Tower</button>
 <button onclick="preset(40.6892,-74.0445,'Statue of Liberty')">🇺🇸 Statue of Liberty</button>
@@ -414,8 +431,8 @@ real buildings lekar us jagah ka 2D orthomosaic + 3D model bana dega.</p>
 <div class=grid>
 <div class=card><h3>2D Orthomosaic (satellite)</h3><img id=twinOrtho alt="Satellite orthomosaic"></div>
 <div class=card><h3>3D Model</h3><img id=twin3d alt="3D model preview">
-<p><a id=twinViewer href="#" target=_blank>▶ Interactive 3D kholo (ghumakar dekho)</a></p></div>
-<div class=card><h3>DEM (unchai)</h3><img id=twinDem alt="DEM hillshade"></div>
+<p><a id=twinViewer href="#" target=_blank>▶ Open interactive 3D (drag to orbit)</a></p></div>
+<div class=card><h3>DEM (elevation)</h3><img id=twinDem alt="DEM hillshade"></div>
 </div></div></section>
 <section class=card><h3>Create a reconstruction job</h3>
 <input id=name value="IISER Bhopal campus" size=24>
@@ -478,21 +495,21 @@ map.on('click',async e=>{
    (j.name||j.display_name.split(',')[0]));}catch(_){}});
 async function searchPlace(){
  const q=$('placeSearch').value.trim(); if(!q)return;
- $('twinStatus').textContent='🔎 Search ho raha hai…';
+ $('twinStatus').textContent='🔎 Searching…';
  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+
    encodeURIComponent(q));
   const j=await r.json();
-  if(!j.length){$('twinStatus').textContent='❌ Jagah nahi mili, dusra naam try karo.';return;}
+  if(!j.length){$('twinStatus').textContent='❌ Place not found — try another name.';return;}
   const lat=+j[0].lat,lon=+j[0].lon;
   map.setView([lat,lon],15); select(lat,lon,j[0].display_name.split(',')[0]);
-  $('twinStatus').textContent='✅ Mil gayi! Ab Build Twin dabao.';
- }catch(_){$('twinStatus').textContent='❌ Search fail, map par click karke select karo.';}}
+  $('twinStatus').textContent='✅ Found it! Now press Build Twin.';
+ }catch(_){$('twinStatus').textContent='❌ Search failed — click the map to select a place.';}}
 $('placeSearch').addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace();});
 function preset(lat,lon,name){map.setView([lat,lon],15);select(lat,lon,name);buildTwin();}
 async function buildTwin(){
  const btn=$('buildBtn'); btn.disabled=true;
- $('twinStatus').innerHTML='<span class=spin></span> 🤖 Agent kaam kar raha hai — '+
-  'satellite photo, terrain aur buildings la raha hai… (15–40 second)';
+ $('twinStatus').innerHTML='<span class=spin></span> 🤖 Agent is working — '+
+  'fetching satellite imagery, terrain and buildings… (10–40 seconds)';
  $('twinResult').style.display='none';
  try{
   const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),55000);
@@ -504,19 +521,19 @@ async function buildTwin(){
   const j=await r.json();
   if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
   $('twinTitle').textContent='✅ '+j.name+' — 2D/3D twin ready!';
-  $('twinMeta').textContent=j.width_m+'×'+j.depth_m+' m area · unchai '+
+  $('twinMeta').textContent=j.width_m+'×'+j.depth_m+' m area · elevation '+
    j.elevation_min_m+'–'+j.elevation_max_m+' m · '+j.buildings+
    ' buildings · '+j.points.toLocaleString()+' points · satellite '+
-   j.ground_resolution_m+' m/pixel'+(j.cached?' · (cached, turant mila)':'');
+   j.ground_resolution_m+' m/pixel'+(j.cached?' · (cached, instant)':'');
   $('twinOrtho').src=j.orthomosaic_url; $('twin3d').src=j.preview_3d_url;
   $('twinDem').src=j.dem_url; $('twinViewer').href=j.viewer_url;
   $('twinResult').style.display='block';
-  $('twinStatus').textContent='🎉 Ho gaya! Neeche 2D photo, 3D model aur DEM hai.';
+  $('twinStatus').textContent='🎉 Done! The 2D image, 3D model and DEM are below.';
   $('twinResult').scrollIntoView({behavior:'smooth'});
  }catch(err){
   $('twinStatus').textContent=err.name==='AbortError'
-   ?'❌ Zyada time lag gaya — ek baar phir Build dabao, dusri baar cache se turant aayega.'
-   :'❌ Build fail: '+err.message+' — dobara try karo.';
+   ?'❌ That took too long — press Build once more; the second run is served from cache.'
+   :'❌ Build failed: '+err.message+' — please try again.';
  }finally{btn.disabled=false;}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function create(){

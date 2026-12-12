@@ -310,6 +310,7 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
     ax.set_xlabel("west → east")
     ax.set_ylabel("north → south")
     ax.set_zlabel("elevation (m)")
+    ax.set_box_aspect((1, 1, 0.32))
     ax.view_init(elev=42, azim=-55)
     fig.tight_layout()
     fig.savefig(out_path, dpi=130)
@@ -325,8 +326,11 @@ def build_realworld_twin(lat: float, lon: float, name: str,
     out.mkdir(parents=True, exist_ok=True)
     satellite, meta = fetch_satellite(lat, lon, zoom=zoom)
     satellite.save(out / "orthomosaic_real.png")
+    satellite.save(out / "orthomosaic_real.jpg", quality=85)
     dem = fetch_dem(meta["bbox"])
-    Image.fromarray(hillshade(dem)).save(out / "dem_real.png")
+    dem_img = Image.fromarray(hillshade(dem))
+    dem_img.save(out / "dem_real.png")
+    dem_img.convert("RGB").save(out / "dem_real.jpg", quality=85)
     np.save(out / "dem_real.npy", dem)
     try:
         buildings = fetch_buildings(meta["bbox"],
@@ -339,6 +343,8 @@ def build_realworld_twin(lat: float, lon: float, name: str,
     render_3d_preview(satellite, dem, out / "preview_3d_real.png",
                       f"{name} — real terrain + satellite drape "
                       f"({lat:.4f}, {lon:.4f})")
+    Image.open(out / "preview_3d_real.png").convert("RGB").save(
+        out / "preview_3d_real.jpg", quality=85)
     summary = {
         "name": name, "lat": lat, "lon": lon, **meta, **stats,
         "files": ["orthomosaic_real.png", "dem_real.png",

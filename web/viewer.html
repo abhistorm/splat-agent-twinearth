@@ -10,8 +10,8 @@ padding:.8rem 1rem;border-radius:.6rem;z-index:2;line-height:1.5}
 "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
 <div id="hud"><b>SplatAgent 3D Viewer</b><br>
-Drag = ghumao · scroll/pinch = zoom<br>
-<span id="status">⏳ 3D model load ho raha hai…</span><br>
+Drag to orbit · scroll/pinch to zoom<br>
+<span id="status">⏳ Loading 3D model…</span><br>
 <input type="file" id="file" accept=".ply"></div>
 <script type="module">
 import * as THREE from 'three';
@@ -36,7 +36,7 @@ function showPLY(text){
     if (p.length < 6 || p.some(isNaN)) continue;
     pos.push(p[0], p[1], p[2]); col.push(p[3]/255, p[4]/255, p[5]/255);
   }
-  if (!pos.length){ status.textContent = '❌ Model khaali hai.'; return; }
+  if (!pos.length){ status.textContent = '❌ The model is empty.'; return; }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -55,15 +55,36 @@ function showPLY(text){
   camera.near = radius/100; camera.far = radius*30;
   camera.updateProjectionMatrix();
   status.textContent = '✅ ' + (pos.length/3).toLocaleString() +
-    ' points · model ready, ghumakar dekho!';
+    ' points · model ready — drag to orbit!';
 }
-const file = new URLSearchParams(location.search).get('file')
-  || '../results/realworld/scene_real.ply';
-fetch(file)
-  .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
-  .then(showPLY)
-  .catch(err => { status.textContent =
-    '❌ Model load nahi hua (' + err.message + '). Dashboard se dobara build karo.'; });
+const params = new URLSearchParams(location.search);
+async function loadModel(){
+  try{
+    if (params.get('lat') && params.get('lon')){
+      // Stateless: ask the agent to (re)build this place and stream the PLY.
+      status.textContent = '🤖 Agent is building this place\'s 3D model…';
+      const r = await fetch('/realworld/build', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({lat:+params.get('lat'), lon:+params.get('lon'),
+          zoom:+(params.get('zoom')||17), name:params.get('name')||'Selected place'})});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      const bytes = Uint8Array.from(atob(j.ply_gzip_b64), c => c.charCodeAt(0));
+      const text = await new Response(new Blob([bytes]).stream()
+        .pipeThrough(new DecompressionStream('gzip'))).text();
+      showPLY(text);
+    } else {
+      const r = await fetch(params.get('file')
+        || '../results/realworld/scene_real.ply');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      showPLY(await r.text());
+    }
+  } catch(err){
+    status.textContent = '❌ Model failed to load (' + err.message +
+      '). Please build it again from the dashboard.';
+  }
+}
+loadModel();
 document.getElementById('file').onchange = async e =>
   showPLY(await e.target.files[0].text());
 addEventListener('resize', () => {

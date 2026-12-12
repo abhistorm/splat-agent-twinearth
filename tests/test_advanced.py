@@ -240,7 +240,9 @@ class TestMapBuildAgent(unittest.TestCase):
                        "depth_m": 843, "elevation_min_m": 10.0,
                        "elevation_max_m": 40.0, "ground_resolution_m": 1.1}
             for fname in ("orthomosaic_real.png", "dem_real.png",
-                          "preview_3d_real.png", "scene_real.ply"):
+                          "preview_3d_real.png", "scene_real.ply",
+                          "orthomosaic_real.jpg", "dem_real.jpg",
+                          "preview_3d_real.jpg"):
                 (out / fname).write_bytes(b"fake")
             (out / "realworld_summary.json").write_text(
                 jsonlib.dumps(summary))
@@ -257,8 +259,12 @@ class TestMapBuildAgent(unittest.TestCase):
             data = r.json()
             self.assertEqual(data["buildings"], 3)
             self.assertFalse(data["cached"])
-            self.assertEqual(
-                client.get(data["orthomosaic_url"]).status_code, 200)
+            # Images travel inline (data URLs) so serverless instance
+            # switches can never break them; PLY travels gzipped.
+            self.assertTrue(data["orthomosaic_url"].startswith(
+                "data:image/jpeg;base64,"))
+            self.assertIn("ply_gzip_b64", data)
+            self.assertIn("lat=25.535", data["viewer_url"])
             # Second build of same place is cached.
             r2 = client.post("/realworld/build", json={
                 "lat": 25.535, "lon": 84.851, "name": "IIT Patna"})
@@ -278,3 +284,4 @@ class TestMapBuildAgent(unittest.TestCase):
         self.assertIn("id=map", html)
         self.assertIn("buildTwin", html)
         self.assertIn("/realworld/build", html)
+        self.assertIn("Whole-world map", html)
