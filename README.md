@@ -92,16 +92,95 @@ VS Code setup (local run, F5 debugging, tasks): see `VSCODE.md`.
 | `deploy/` | Kubernetes GPU-worker manifest, PostGIS catalogue schema |
 | `ROADMAP.md` | Assignment → product roadmap, phase by phase |
 
-## Quick start
+## Install & run (step by step)
+
+**You need:** Python 3.10+ and Git. No GPU and no API key are needed for
+the dashboard, agents, world-map twin builder, upload agent or tests.
+A GPU is only needed for the official 3DGS training itself — use the
+free Colab notebook for that (below).
+
+### 1. Get the code
 
 ```bash
+git clone https://github.com/abhistorm/splat-agent-twinearth.git
+cd splat-agent-twinearth
+```
+
+### 2. Create a virtual environment and install dependencies
+
+Windows (PowerShell):
+
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt httpx
-python -m unittest discover -s tests -v          # 59 tests
-uvicorn splat_agent.api:app --reload             # dashboard /, docs /docs
+```
+
+macOS / Linux:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt httpx
+```
+
+This installs: `numpy`, `pillow`, `matplotlib`, `fastapi`, `uvicorn`,
+`pydantic`, `reportlab`, `python-multipart` (plus `httpx` for tests).
+PyTorch is **not** required for the platform; install it only if you
+want to run `cpu_splat_poc.py` or the official repo locally.
+
+**One-command setup instead:** on Windows run `.\run_local.ps1`, on
+macOS/Linux run `./run_local.sh` — each creates `.venv`, installs
+everything, runs the tests and starts the website.
+
+### 3. Run the tests (59 tests)
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+### 4. Start the website locally
+
+```bash
+uvicorn splat_agent.api:app --reload
+```
+
+Then open <http://127.0.0.1:8000> for the dashboard and
+<http://127.0.0.1:8000/docs> for the API documentation. The live
+deployed version is at https://splatagent.vercel.app.
+
+### 5. Use the CLI agents
+
+```bash
 python cli.py plan --images 240 --megapixels 12 --vram 16 --scene aerial
 python cli.py run --dataset data/site1 --output out/site1 --dry-run
 python cli.py diagnose logs/official_train_attempt.log
+python make_realworld.py --lat 23.2886 --lon 77.2757 --name "IISER Bhopal"
 ```
+
+### 6. VS Code
+
+Open the folder in VS Code (`code .`); the repo ships `.vscode/`
+settings, launch configs (F5: run website / run tests / CLI demo),
+tasks and extension recommendations. Full guide: `VSCODE.md`.
+
+### 7. Official 3DGS pipeline on a free GPU (Colab)
+
+Open `run_official_3dgs_colab.ipynb` in Google Colab (or the one-click
+link: https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/run_official_3dgs_colab.ipynb),
+select a **T4 GPU** runtime, and Run All. It clones the official repo,
+builds the CUDA extensions (including the verified CUDA 13 fix), runs
+COLMAP, trains 30,000 iterations, renders and reports PSNR/SSIM/LPIPS.
+Verified result from 12 Dec 2026: **PSNR 25.50, SSIM 0.885,
+LPIPS 0.142**.
+
+### Troubleshooting
+
+- `ModuleNotFoundError: diff_gaussian_rasterization` locally means your
+  machine has no CUDA GPU — that is expected; use the Colab notebook.
+- Port 8000 busy: `uvicorn splat_agent.api:app --port 8001`.
+- Windows PowerShell blocks venv activation:
+  `Set-ExecutionPolicy -Scope Process RemoteSigned`, then activate again.
 
 Create a job with RTK aerial capture (planner + SfM + cost + QA + geo in
 one call):
