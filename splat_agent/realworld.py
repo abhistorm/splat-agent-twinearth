@@ -275,12 +275,20 @@ def build_3d_ply(satellite: Image.Image, dem: np.ndarray,
                     (226, 205, 180), (205, 214, 205)]
     roof_palette = [(178, 84, 60), (120, 130, 145), (150, 96, 70),
                     (96, 110, 128), (166, 124, 92)]
+    def display_height(height_m: float) -> float:
+        """2.6x for normal buildings; landmarks (Eiffel 330 m, Burj
+        828 m) are soft-capped so one tower does not swallow the scene."""
+        h = height_m * vertical_exaggeration
+        if h <= 110:
+            return h
+        return min(110 + (h - 110) * 0.22, 190.0)
+
     building_points = 0
     for idx, building in enumerate(buildings):
         if building_points > 280_000:
             break
         footprint = building["footprint"]
-        height = building["height_m"] * vertical_exaggeration
+        height = display_height(building["height_m"])
         wall = wall_palette[idx % len(wall_palette)]
         roof = roof_palette[idx % len(roof_palette)]
         lons = [pt[0] for pt in footprint]
@@ -387,13 +395,13 @@ def render_3d_preview(satellite: Image.Image, dem: np.ndarray,
             if len(pts) < 3:
                 continue
             base_z = sum(pt[2] for pt in pts) / len(pts)
-            top = [(x, y, base_z + building["height_m"] * zscale) for x, y, _ in pts]
+            top = [(x, y, base_z + min(building["height_m"] * 2.6, 110 + max(building["height_m"] * 2.6 - 110, 0) * 0.22) * zscale / 2.6) for x, y, _ in pts]
             faces.append(top)
             face_colours.append((0.62, 0.36, 0.26, 1.0))
             for a, b in zip(pts, pts[1:] + pts[:1]):
                 faces.append([(a[0], a[1], base_z), (b[0], b[1], base_z),
-                              (b[0], b[1], base_z + building["height_m"] * zscale),
-                              (a[0], a[1], base_z + building["height_m"] * zscale)])
+                              (b[0], b[1], base_z + min(building["height_m"] * 2.6, 110 + max(building["height_m"] * 2.6 - 110, 0) * 0.22) * zscale / 2.6),
+                              (a[0], a[1], base_z + min(building["height_m"] * 2.6, 110 + max(building["height_m"] * 2.6 - 110, 0) * 0.22) * zscale / 2.6)])
                 face_colours.append((*palette[idx % len(palette)], 1.0))
         if faces:
             ax.add_collection3d(Poly3DCollection(
