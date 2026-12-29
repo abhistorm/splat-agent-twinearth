@@ -164,3 +164,12 @@ class TestAgentAdvanced(unittest.TestCase):
         r = client.post("/agent/chat", json={
             "message": "double karo", "history": hist})
         self.assertEqual(r.json()["data"]["rain_mm"], 200.0)
+
+
+class AgentUiIndexOfRegressionTest(unittest.TestCase):
+    def test_acts_declared_before_first_indexof(self):
+        from splat_agent.agent_ui import AGENT_SECTION
+        show = AGENT_SECTION.index("function showOut(r)")
+        decl = AGENT_SECTION.index("var acts=Array.isArray", show)
+        first_use = AGENT_SECTION.index("acts.indexOf", show)
+        self.assertLess(decl, first_use)

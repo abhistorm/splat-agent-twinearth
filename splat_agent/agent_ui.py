@@ -103,6 +103,9 @@ setChips(['Building height','Import image and make 3D model',
  'Output looks wrong, find and fix it','What can you do?']);
 function table(obj){var h='<table>';for(var k in obj)h+='<tr><td>'+esc(k)+'</td><td>'+esc(typeof obj[k]==='object'?JSON.stringify(obj[k]):obj[k])+'</td></tr>';return h+'</table>'}
 function showOut(r){
+ r=r||{};
+ var d=(r.data&&typeof r.data==='object')?r.data:{};
+ var acts=Array.isArray(r.actions)?r.actions:[];
  out.style.display='block';var h='';
  if(r.plan&&r.plan.length){h+='<div class=agplan>'+r.plan.map(function(p){return '<div><b>✓</b> '+esc(p.step)+'</div>'}).join('')+'</div>'}
  if(r.confidence)h+='<p class=conf>Confidence: '+r.confidence+'%</p>';
@@ -119,16 +122,15 @@ function showOut(r){
  if(acts.indexOf('run_live_builder')>=0&&d.spec){
    setTimeout(function(){runLiveBuilder(d.spec)},80);
  }
- var d=r.data||{},acts=r.actions||[];
  if(acts.indexOf('show_height')>=0){
    h+='<h3>Height proof</h3>'
      +(d.ground_point_m!=null?'<p>Ground point '+d.ground_point_m+' m</p><div class=bar style="width:45%"></div>':'')
      +(d.roof_point_m!=null?'<p>Roof point '+d.roof_point_m+' m</p><div class=bar style="width:100%"></div>':'')
-     +'<p><b>Height = '+d.height_m+' m ('+d.height_ft+' ft)</b></p>'+table(d.methods.map(function(m){return m.name+': '+m.height_m+' m, '+m.basis}).reduce(function(o,s,i){o['Method '+(i+1)]=s;return o},{}));
+     +'<p><b>Height = '+d.height_m+' m ('+d.height_ft+' ft)</b></p>'+table((d.methods||[]).map(function(m){return m.name+': '+m.height_m+' m, '+m.basis}).reduce(function(o,s,i){o['Method '+(i+1)]=s;return o},{}));
  }
  if(acts.indexOf('show_polygon')>=0){
    h+='<h3>Polygon to 3D</h3><canvas class=agc id=agPoly width=900 height=420></canvas>'
-     +table({area_m2:d.area_m2,perimeter_m:d.perimeter_m,height_m:d.height_m,volume_m3:d.volume_m3,centroid:d.centroid.join(', ')})
+     +table({area_m2:d.area_m2,perimeter_m:d.perimeter_m,height_m:d.height_m,volume_m3:d.volume_m3,centroid:(d.centroid||[]).join(', ')})
      +'<p><button type=button id=agCsv>Download Excel Sheet (CSV)</button></p>';
  }
  if(acts.indexOf('show_simulation')>=0){
@@ -136,7 +138,7 @@ function showOut(r){
      +table({place:d.place,rain_mm:d.rain_mm,soil:d.soil_before_pct+'% to '+d.soil_after_pct+'%',
        landslide_risk:d.landslide_risk_pct+'% '+d.landslide_level,runoff_mm:d.runoff_mm,
        river_rise_m:d.river_rise_m,flood_risk:d.flood_risk_pct+'% '+d.flood_level})
-     +'<div class=agplan>'+d.parameter_updates.map(function(s){return '<div><b>→</b> '+esc(s)+'</div>'}).join('')+'</div>';
+     +'<div class=agplan>'+(d.parameter_updates||[]).map(function(s){return '<div><b>→</b> '+esc(s)+'</div>'}).join('')+'</div>';
  }
  if(acts.indexOf('show_parameters')>=0){
    h+='<h3>Parameters I updated myself</h3><h4>Before</h4>'+table(d.before)+'<h4>After</h4>'+table(d.after)
@@ -174,8 +176,8 @@ function showOut(r){
    if(d.readiness_score!=null)h+='<p>Readiness</p><div class=bar style="width:'+d.readiness_score+'%"></div>';
  }
  if(r.verifier)h+='<p class=status>Verifier: '+(r.verifier.passed?'all checks passed':'check the limits below')
-   +' · '+r.verifier.checks.map(function(c){return (c.ok?'✓ ':'✗ ')+esc(c.name)}).join(' · ')+'</p>';
- if(r.trace)h+='<p class=status>Tool trace: '+esc(r.trace.tool)+' · '+r.trace.ms+' ms'
+   +' · '+(r.verifier.checks||[]).map(function(c){return (c.ok?'✓ ':'✗ ')+esc(c.name)}).join(' · ')+'</p>';
+ if(r.trace)h+='<p class=status>Tool trace: '+esc(r.trace.tool||'agent')+' · '+r.trace.ms+' ms'
    +(r.trace.memory_used?' · memory of last task used':'')+'</p>';
  if(r.limits&&r.limits.length)h+='<p class=status>'+r.limits.map(esc).join('<br>')+'</p>';
  out.innerHTML=h;
@@ -239,7 +241,7 @@ function ask(text){
  fetch('/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({message:text,llm:llm,history:agHistory})})
   .then(function(r){return r.json()})
-  .then(function(r){wait.textContent=r.answer;showOut(r);setChips(r.suggestions);
+  .then(function(r){wait.textContent=r.answer||'Done.';showOut(r);setChips(r.suggestions);
    agHistory.push({intent:r.intent,data:r.data});agHistory=agHistory.slice(-8);
    agSession.push({q:text,a:r.answer,intent:r.intent,confidence:r.confidence})})
   .catch(function(e){wait.textContent='Something failed: '+e+'. Please try again.'});
