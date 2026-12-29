@@ -939,7 +939,7 @@ runs <b>all ten low-light route models</b> under the map. Then press
 <p>Click any place on the map, search for a place, or use a Try button. All ten
 route models run on that map selection and every model card appears here, directly
 under the map. Map input is an estimate preview, not satellite measurement.</p>
-<button type=button id=mapModelsBtn onclick="window.llRunMap&&llRunMap()">Run 10 Models on Selected Place</button>
+<button type=button id=mapModelsBtn onclick="window.llRunMap&&(window.__sel?llRunMap(window.__sel.lat,window.__sel.lon,window.__sel.name):llRunMap())">Run 10 Models on Selected Place</button>
 <div id=mapModelResult><p class=empty>Click the map to run all ten models on the selected place.</p></div>
 </div>
 <p id=twinStatus></p>
@@ -1181,7 +1181,7 @@ COLMAP via the Colab pipeline.</p>
 <option value=sunlight>Sunlight / daylight</option><option value=led>LED</option></select></label>
 <button type=button id=llRunBtn onclick="window.llRunImage&&llRunImage()">Run Analysis</button>
 <button type=button id=llSampleBtn onclick="window.llRunSample&&llRunSample()">Synthetic Sample</button>
-<button type=button id=llMapBtn onclick="window.llRunMap&&llRunMap()">Map Selection</button>
+<button type=button id=llMapBtn onclick="window.llRunMap&&(window.__sel?llRunMap(window.__sel.lat,window.__sel.lon,window.__sel.name):llRunMap())">Map Selection</button>
 <h4 style="font-family:Inter,system-ui,sans-serif;color:#111827;margin:1.2rem 0 .4rem">Live 3D Studio Viewer</h4>
 <p class=note>Orbit, zoom and pan the model live, in Splat or Points mode. The scene below is the
 <b>example TwinEarth example site terrain model</b>; upload a photo above and your generated model replaces it
@@ -1329,7 +1329,7 @@ async function llRender(f,source){ const myToken=llToken; const started=new Date
   +'<h3 style="color:#111827">Ten model outputs (10 of 10)</h3><div class=modelgrid>'+rows.map(rowHtml).join('')+'</div>'
   +'<p style="font-weight:750;color:#065f46">All ten models completed: 01 · 02 · 03 · 04 · 05 · 06 · 07 · 08 · 09 · 10.</p>';
  // Map selections also show the same ten clear cards directly under the map.
- if(source.startsWith('map selection')){const mm=document.getElementById('mapModelResult');if(mm)mm.innerHTML=out.innerHTML;}
+ if(source.startsWith('map selection')){const mm=document.getElementById('mapModelResult');if(mm)mm.innerHTML='<h3>Selected place: '+escLL(source.replace('map selection ',''))+'</h3><p><b>All 10 models ran on this place (10 of 10).</b> Map input is an estimate preview, not satellite measurement.</p>'+out.innerHTML;}
  if(status)status.textContent=' Analysis complete: '+source;
  window.llContext={lowlight_route:LL_ROUTES[best],confidence_pct:+(p*100).toFixed(1),source:source,light:document.getElementById('llLight').value};}
 
@@ -1502,7 +1502,9 @@ function llRunMap(mapLat,mapLon,mapName,scrollToResult){
  x.fillStyle='#fff';x.font='bold 24px system-ui';x.fillText(name,24,40);x.font='16px system-ui';x.fillText(lat.toFixed(5)+', '+lon.toFixed(5)+' · map estimate preview',24,66);
  document.getElementById('llPreview').innerHTML='<p><b>Map input:</b> '+escLL(name)+' ('+lat.toFixed(5)+', '+lon.toFixed(5)+')</p><img src="'+c.toDataURL()+'" alt="Map selection preview" style="max-width:640px">';
  llStatsFromCanvas(c,'map selection '+name+' ('+lat.toFixed(5)+', '+lon.toFixed(5)+') ESTIMATE, no satellite data yet');
- if(scrollToResult!==false)document.getElementById('llResult').scrollIntoView({behavior:'smooth',block:'nearest'});}
+ if(scrollToResult!==false){const mm=document.getElementById('mapModelResult');
+  const target=(mm&&mm.offsetParent!==null)?mm:document.getElementById('llResult');
+  if(target)target.scrollIntoView({behavior:'smooth',block:'start'});}}
 async function llAsk(){
  const q=document.getElementById('llQ').value.trim();if(!q)return;
  const ans=document.getElementById('llAnswer');
@@ -1664,7 +1666,7 @@ function drawBox(){
  box=L.rectangle([[sel.lat-dLat,sel.lon-dLon],[sel.lat+dLat,sel.lon+dLon]],
   {color:'#2dd4bf',weight:2,fillOpacity:.08}).addTo(map);}
 function select(lat,lon,name){
- sel={lat,lon,name:name||'Selected place'};
+ sel={lat,lon,name:name||'Selected place'};window.__sel=sel;
  if(marker)marker.setLatLng([lat,lon]); drawBox();
  $('selected').innerHTML=' Selected: <b>'+esc(sel.name)+'</b> ('+
   lat.toFixed(5)+', '+lon.toFixed(5)+')';
@@ -1947,15 +1949,18 @@ window.runDepthAnything=async function(){
 // AI Studio: every live model runs from this page on one shared photo.
 (function(){
 var sampleFile=null, tfMod=null, pipes={};
+var escS=(typeof escLL==='function')?escLL:function(x){return String(x).replace(/[&<>\"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c];});};
 function out(k){return document.getElementById('studioOut-'+k);}
-function busy(k,msg){out(k).innerHTML='<p><span class=spin></span> '+msg+'</p>';}
-function fail(k,e){out(k).innerHTML='<p>Could not run: '+escLL(e&&e.message?e.message:e)+'. Try Chrome on Android or desktop, or press Run again.</p>';}
+function busy(k,msg){var o=out(k);o.innerHTML='<p><span class=spin></span> '+msg+'</p>';o.scrollIntoView({behavior:'smooth',block:'nearest'});}
+function fail(k,e){var o=out(k);o.innerHTML='<p>Could not run: '+escS(e&&e.message?e.message:e)+'. Try Chrome on Android or desktop, or press Run again.</p>';o.scrollIntoView({behavior:'smooth',block:'nearest'});}
 async function photo(){
  var inp=document.getElementById('studioFile');
  var f=inp.files&&inp.files[0];
  if(f)return f;
  if(sampleFile)return sampleFile;
- throw new Error('Choose a photo first, or press Use Sample Photo.');
+ await window.studioSample();
+ if(sampleFile)return sampleFile;
+ throw new Error('Sample photo could not load. Choose your own photo above, then press Run.');
 }
 window.studioSample=async function(){
  var pv=document.getElementById('studioPreview');
@@ -1965,12 +1970,12 @@ window.studioSample=async function(){
   var b=await r.blob();
   sampleFile=new File([b],'twinearth-sample.jpg',{type:'image/jpeg'});
   pv.innerHTML='<p><b>Sample photo ready.</b> Now press Run on any model, or Run All Live Models.</p><img src="'+URL.createObjectURL(b)+'" alt="Sample photo" style="max-width:320px;width:100%">';
- }catch(e){pv.innerHTML='<p>Sample could not load: '+escLL(e.message)+'. Choose your own photo.</p>';}
+ }catch(e){pv.innerHTML='<p>Sample could not load: '+escS(e.message)+'. Choose your own photo.</p>';}
 };
 document.addEventListener('change',function(e){
  if(e.target&&e.target.id==='studioFile'&&e.target.files[0]){
   sampleFile=null;
-  document.getElementById('studioPreview').innerHTML='<p><b>Photo ready:</b> '+escLL(e.target.files[0].name)+'. Press Run on any model.</p><img src="'+URL.createObjectURL(e.target.files[0])+'" alt="Your photo" style="max-width:320px;width:100%">';
+  document.getElementById('studioPreview').innerHTML='<p><b>Photo ready:</b> '+escS(e.target.files[0].name)+'. Press Run on any model.</p><img src="'+URL.createObjectURL(e.target.files[0])+'" alt="Your photo" style="max-width:320px;width:100%">';
  }});
 async function tf(){if(!tfMod)tfMod=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');return tfMod;}
 async function pipe(task,model,opts){
@@ -2036,7 +2041,7 @@ async function runMulticue(f){
  var url=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
  out('multicue').innerHTML='<img src="'+j.preview_url+'" alt="3D preview" style="max-width:100%">'
   +'<img src="'+j.depth_url+'" alt="Depth map" style="max-width:100%">'
-  +'<p><b>Done: '+j.points.toLocaleString()+' splats.</b> '+escLL(j.model_type)+' Loaded in the viewer below.</p>'
+  +'<p><b>Done: '+j.points.toLocaleString()+' splats.</b> '+escS(j.model_type)+' Loaded in the viewer below.</p>'
   +'<a class=dl href="'+url+'" download="twinearth-1photo-3d-model.ply">Download PLY</a>';
  pushViewer(ply,'Multi-cue depth 3D model from one photo');
 }
@@ -2094,7 +2099,7 @@ async function runRoutes(f){
   for(var r=0;r<3;r++){var z=llLogit(feat,r,hal)*st[0]+st[1]+st[2]*feat.texture-st[3]*feat.blur+(r>0?st[4]*isDark*hal:0);
    probs.push(llSig(z));soft[r]+=probs[r]/10;}
   var best=probs.indexOf(Math.max.apply(null,probs));votes[best]++;
-  rows+='<p><b>Model '+(i+1)+' of 10 · '+escLL(m[0].replace(/^[0-9]+ /,''))+'</b> → '+LL_ROUTES[best]+' '+(probs[best]*100).toFixed(1)+'%'
+  rows+='<p><b>Model '+(i+1)+' of 10 · '+escS(m[0].replace(/^[0-9]+ /,''))+'</b> → '+LL_ROUTES[best]+' '+(probs[best]*100).toFixed(1)+'%'
    +'<br><span style="color:var(--mut)">RGB '+(probs[0]*100).toFixed(1)+'% · NIR '+(probs[1]*100).toFixed(1)+'% · RGB+NIR '+(probs[2]*100).toFixed(1)+'%</span></p>';});
  var best=soft.indexOf(Math.max.apply(null,soft));
  window.llContext={lowlight_route:LL_ROUTES[best],confidence_pct:+(soft[best]*100).toFixed(1),
@@ -2131,13 +2136,13 @@ async function runRoutes(f){
   document.getElementById('routes3d').innerHTML='<div class=grid>'
    +'<div class=card><h4>Depth Map</h4><img src="'+j.depth_url+'" alt="Depth map" '+imgStyle+'></div>'
    +'<div class=card><h4>3D Model Preview</h4><img src="'+j.preview_url+'" alt="3D model preview" '+imgStyle+'></div></div>'
-   +'<p><b>3D model ready: '+j.points.toLocaleString()+' splats.</b> '+escLL(j.model_type)
+   +'<p><b>3D model ready: '+j.points.toLocaleString()+' splats.</b> '+escS(j.model_type)
    +' Loaded in the Live 3D Studio Viewer below, drag to orbit.</p>'
    +'<a class=dl href="'+plyUrl+'" download="twinearth-10models-3d-model.ply">Download 3D Model PLY</a> '
    +'<a class=dl href="/web/viewer.html?uploaded=1" target=_blank>Open Full-Screen 3D</a>';
   pushViewer(ply,'3D model from your photo, 10 route models decision '+LL_ROUTES[best]);
  }catch(e){
-  document.getElementById('routes3d').innerHTML='<p>3D model generation failed: '+escLL(e&&e.message?e.message:e)
+  document.getElementById('routes3d').innerHTML='<p>3D model generation failed: '+escS(e&&e.message?e.message:e)
    +'. The 10 model votes and converted photos above are still valid. Press Run All 10 Models again.</p>';
  }
 }
@@ -2177,7 +2182,7 @@ async function runDino(f){
  (res||[]).forEach(function(r){var b=r.box;
   x.strokeStyle='#22c55e';x.strokeRect(b.xmin,b.ymin,b.xmax-b.xmin,b.ymax-b.ymin);
   x.fillStyle='#22c55e';x.fillText(r.label+' '+(r.score*100).toFixed(0)+'%',b.xmin+4,Math.max(20,b.ymin-6));
-  list+='<p><b>'+escLL(r.label)+'</b> '+(r.score*100).toFixed(1)+'%</p>';});
+  list+='<p><b>'+escS(r.label)+'</b> '+(r.score*100).toFixed(1)+'%</p>';});
  out('dino').innerHTML='<img src="'+c.toDataURL('image/jpeg',0.9)+'" alt="Detected objects" style="max-width:100%">'
   +(list||'<p>No object found for that prompt. Try another prompt, for example tree, building, car.</p>');
 }
@@ -2187,7 +2192,7 @@ async function runLlm(){
   body:JSON.stringify({question:'Explain the TwinEarth.ai model decision and the next capture step in plain words.',
    context:window.llContext||null})});
  var j=await r.json();
- out('llm').innerHTML='<p>'+escLL(j.answer)+'</p><p style="color:var(--mut)">Source: '
+ out('llm').innerHTML='<p>'+escS(j.answer)+'</p><p style="color:var(--mut)">Source: '
   +(j.source==='ai'?'live LLM':'deterministic rules fallback; live LLM did not respond')+'</p>';
 }
 window.runStudio=async function(kind){
