@@ -2046,22 +2046,46 @@ async function runRoutes(f){
  var c=document.createElement('canvas');c.width=w;c.height=h;
  var x=c.getContext('2d');x.drawImage(li.img,0,0,w,h);
  var d=x.getImageData(0,0,w,h).data, n=w*h, sum=0, dark=0, tex=0, prev=null;
- // Converted outputs from the SAME photo: NIR proxy + RGB+NIR fusion.
- var nirC=document.createElement('canvas');nirC.width=w;nirC.height=h;
- var fusC=document.createElement('canvas');fusC.width=w;fusC.height=h;
- var nx=nirC.getContext('2d'), fx=fusC.getContext('2d');
- var nd=nx.createImageData(w,h), fd=fx.createImageData(w,h);
+ // All 8 converted outputs from the SAME photo, shown in this card.
+ // 1 RGB, 2 NIR proxy, 3 fusion, 4 edge, 5 point cloud,
+ // 6 Retinex reflectance, 7 Retinex illumination, 8 NDVI mask.
+ function mkC(){var cv=document.createElement('canvas');cv.width=w;cv.height=h;return cv;}
+ var rgbC=mkC(),nirC=mkC(),fusC=mkC(),edgeC=mkC(),reflC=mkC(),illumC=mkC(),vegC=mkC();
+ var rd=rgbC.getContext('2d').createImageData(w,h),nd=nirC.getContext('2d').createImageData(w,h),
+     fd=fusC.getContext('2d').createImageData(w,h),ed=edgeC.getContext('2d').createImageData(w,h),
+     rfd=reflC.getContext('2d').createImageData(w,h),ild=illumC.getContext('2d').createImageData(w,h),
+     vgd=vegC.getContext('2d').createImageData(w,h);
+ var grayArr=new Float32Array(n),nirArr=new Float32Array(n);
  for(var i=0;i<n;i++){var r0=d[i*4],g0=d[i*4+1],b0=d[i*4+2];
   var lum=(0.2126*r0+0.7152*g0+0.0722*b0)/255;
   sum+=lum; if(lum<0.16)dark++;
   if(prev!==null)tex+=Math.abs(lum-prev); prev=lum;
-  var gray=0.299*r0+0.587*g0+0.114*b0;
-  var nirv=Math.max(0,Math.min(255,gray*0.55+g0*0.75-r0*0.18));
-  nd.data[i*4]=nirv*0.25;nd.data[i*4+1]=nirv;nd.data[i*4+2]=nirv*0.45;nd.data[i*4+3]=255;
-  fd.data[i*4]=Math.min(255,r0*0.55+nirv*0.45);
-  fd.data[i*4+1]=Math.min(255,g0*0.65+nirv*0.35);
-  fd.data[i*4+2]=Math.min(255,b0*0.75+nirv*0.15);fd.data[i*4+3]=255;}
- nx.putImageData(nd,0,0); fx.putImageData(fd,0,0);
+  var gray=0.299*r0+0.587*g0+0.114*b0; grayArr[i]=gray;
+  var nirv=Math.max(0,Math.min(255,gray*0.55+g0*0.75-r0*0.18)); nirArr[i]=nirv;
+  rd.data.set([r0,g0,b0,255],i*4);
+  nd.data.set([nirv*0.25,nirv,nirv*0.45,255],i*4);
+  fd.data.set([Math.min(255,r0*0.55+nirv*0.45),Math.min(255,g0*0.65+nirv*0.35),Math.min(255,b0*0.75+nirv*0.15),255],i*4);
+  var ill=Math.max(1,Math.min(255,gray)),scale=128/ill;
+  rfd.data.set([Math.min(255,r0*scale),Math.min(255,g0*scale),Math.min(255,b0*scale),255],i*4);
+  ild.data.set([ill,ill,ill,255],i*4);
+  var ndvi=(nirv-r0)/Math.max(1,nirv+r0);
+  vgd.data.set(ndvi>0.25?[40,220,90,255]:(ndvi>0?[180,200,60,255]:[35,45,40,255]),i*4);}
+ for(var y=0;y<h;y++)for(var xx=0;xx<w;xx++){var ii=y*w+xx;
+  var gx=xx+1<w?Math.abs(grayArr[ii+1]-grayArr[ii]):0;
+  var gy=y+1<h?Math.abs(grayArr[ii+w]-grayArr[ii]):0;
+  var ev=Math.min(255,(gx+gy)*3);ed.data.set([ev,ev,ev,255],ii*4);}
+ rgbC.getContext('2d').putImageData(rd,0,0);nirC.getContext('2d').putImageData(nd,0,0);
+ fusC.getContext('2d').putImageData(fd,0,0);edgeC.getContext('2d').putImageData(ed,0,0);
+ reflC.getContext('2d').putImageData(rfd,0,0);illumC.getContext('2d').putImageData(ild,0,0);
+ vegC.getContext('2d').putImageData(vgd,0,0);
+ var pcC=document.createElement('canvas');pcC.width=720;pcC.height=520;
+ var px=pcC.getContext('2d');px.fillStyle='#07110b';px.fillRect(0,0,720,520);
+ var pstep=Math.max(2,Math.floor(Math.max(w,h)/180)),pcount=0;
+ for(var py=0;py<h;py+=pstep)for(var pxx=0;pxx<w;pxx+=pstep){var pi=py*w+pxx,z=grayArr[pi]/255;
+  px.fillStyle='rgb('+d[pi*4]+','+d[pi*4+1]+','+d[pi*4+2]+')';
+  px.fillRect(70+(pxx/w)*430+(py/h)*150,390-(py/h)*210-z*150,2.4,2.4);pcount++;}
+ px.fillStyle='#e8eef4';px.font='bold 20px system-ui';px.fillText('Point cloud relief preview',24,34);
+ px.font='14px system-ui';px.fillText(pcount.toLocaleString()+' points, brightness height proxy',24,58);
  var feat={brightness:sum/n,dark:dark/n,texture:Math.min(1,tex/n*8),blur:0.2};
  var hal=['halogen','sunlight'].includes(document.getElementById('studioLight').value)?1:0;
  var isDark=feat.brightness<0.16?1:0, soft=[0,0,0], votes=[0,0,0], rows='';
@@ -2075,10 +2099,20 @@ async function runRoutes(f){
  window.llContext={lowlight_route:LL_ROUTES[best],confidence_pct:+(soft[best]*100).toFixed(1),
   source:'AI Studio photo',light:document.getElementById('studioLight').value};
  var imgStyle='style="max-width:100%;width:100%;border-radius:10px;display:block"';
- out('routes').innerHTML='<div class=grid>'
-  +'<div class=card><h4>Your Photo</h4><img src="'+li.url+'" alt="Your photo" '+imgStyle+'></div>'
-  +'<div class=card><h4>NIR Proxy (simulated)</h4><img src="'+nirC.toDataURL('image/png')+'" alt="NIR proxy converted image" '+imgStyle+'></div>'
-  +'<div class=card><h4>RGB+NIR Fusion</h4><img src="'+fusC.toDataURL('image/png')+'" alt="RGB NIR fusion converted image" '+imgStyle+'></div></div>'
+ var convCard=function(title,canvas,file,note){var u=canvas.toDataURL('image/png');
+  return '<div class=card><h4>'+title+'</h4><img src="'+u+'" alt="'+title+'" '+imgStyle+'><p>'+note+'</p><a class=dl href="'+u+'" download="'+file+'">Download PNG</a></div>';};
+ out('routes').innerHTML='<h3>Converted outputs from your photo (8 of 8)</h3>'
+  +'<p>Your Photo converted into all 8 outputs below. No brightening. NIR is a labelled simulated proxy, not a measured NIR capture.</p>'
+  +'<div class=grid>'
+  +convCard('1. RGB Converted Image',rgbC,'twinearth-rgb.png','Your Photo, original colours, converted PNG.')
+  +convCard('2. NIR Proxy (simulated)',nirC,'twinearth-nir-proxy.png','Simulated vegetation sensitive NIR proxy from RGB.')
+  +convCard('3. RGB+NIR Fusion',fusC,'twinearth-rgb-nir-fusion.png','Fused RGB and NIR proxy output.')
+  +convCard('4. Texture / Edge Map',edgeC,'twinearth-texture-edge-map.png','Edge map for COLMAP feature texture assessment.')
+  +convCard('5. Point Cloud Preview',pcC,'twinearth-point-cloud-preview.png','Relief point cloud preview from image pixels.')
+  +convCard('6. Retinex Reflectance',reflC,'twinearth-retinex-reflectance.png','Material reflectance, illumination separated. Decomposition, not brightening.')
+  +convCard('7. Retinex Illumination',illumC,'twinearth-retinex-illumination.png','Separated illumination map.')
+  +convCard('8. NDVI Vegetation Mask',vegC,'twinearth-ndvi-mask.png','Green is strong vegetation NDVI, simulated from the NIR proxy.')
+  +'</div>'
   +'<p><b>Ensemble decision: '+LL_ROUTES[best]+' '+(soft[best]*100).toFixed(1)+'%</b>'
   +' · Votes RGB '+votes[0]+'/10, NIR '+votes[1]+'/10, RGB+NIR '+votes[2]+'/10</p>'
   +'<p>Brightness '+(feat.brightness*255).toFixed(1)+'/255 · Dark pixels '+(feat.dark*100).toFixed(1)+'% · Texture '+feat.texture.toFixed(3)+'</p>'

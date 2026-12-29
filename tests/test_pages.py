@@ -62,8 +62,15 @@ class TestHomePages(unittest.TestCase):
         for path in ("/home/ai-models/", "/home/models/"):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 200, path)
-            for marker in ("Your Photo", "NIR Proxy (simulated)",
-                           "RGB+NIR Fusion", "routes3d",
+            for marker in ("Converted outputs from your photo (8 of 8)",
+                           "1. RGB Converted Image",
+                           "2. NIR Proxy (simulated)",
+                           "3. RGB+NIR Fusion",
+                           "4. Texture / Edge Map",
+                           "5. Point Cloud Preview",
+                           "6. Retinex Reflectance",
+                           "7. Retinex Illumination",
+                           "8. NDVI Vegetation Mask", "routes3d",
                            "Generating 3D model from your photo",
                            "All 10 models completed (10 of 10)",
                            "id=studioFile", "id=studioViewer"):
