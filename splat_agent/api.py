@@ -586,6 +586,23 @@ footer{max-width:1180px;margin:auto;padding:1.4rem clamp(.75rem,3vw,1.25rem) 2.6
 .honest{border:1px solid #5c4a22;background:rgba(212,169,78,.06);border-radius:12px;padding:1rem 1.1rem;margin-top:1rem}
 .honest h3{color:#f2d492}
 @media(max-width:640px){.tablewrap table{min-width:620px}.roadmap .cta a{width:100%;justify-content:center}}
+
+.badge{display:inline-block;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:.22rem .55rem;border-radius:999px;vertical-align:2px;margin-left:.45rem}
+.badge.live{color:#04211c;background:var(--acc)} .badge.planned{color:#f2d492;border:1px solid #5c4a22;background:rgba(212,169,78,.1)}
+.badge.colab{color:#a5ddff;border:1px solid #27536b;background:rgba(56,189,248,.1)}
+.filters{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}.filters button{background:#182635;color:var(--ink);border:1px solid var(--line)}
+.filters button.on{background:var(--acc);color:#04211c}
+.flowstrip{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.8rem 0;font-size:.84rem;color:var(--mut)}
+.flowstrip b{color:#e8eef4;border:1px solid var(--line);border-radius:8px;padding:.35rem .6rem;background:rgba(255,255,255,.03)}
+.timeline{display:grid;gap:.45rem;margin:1rem 0}.timeline div{color:var(--mut);border-left:3px solid var(--line);padding:.45rem .8rem}
+.timeline div.done{color:#b7f4e8;border-color:var(--acc)} .timeline div.now{color:#fff;border-color:var(--gold);background:rgba(212,169,78,.06)}
+.ba{position:relative;overflow:hidden;border-radius:14px;border:1px solid var(--line)} .ba img{border:0;border-radius:0}
+.ba .after{position:absolute;inset:0;overflow:hidden} .ba .after img{width:100%;height:100%;object-fit:cover}
+.ba input{position:absolute;left:4%;right:4%;bottom:14px;width:92%;accent-color:var(--acc);z-index:3}
+.ba .lab{position:absolute;top:10px;z-index:2;background:rgba(5,9,15,.72);padding:.3rem .6rem;border-radius:999px;font-size:.75rem}
+.agentgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:.7rem;margin:1rem 0}
+.agentgrid div{border:1px solid var(--line);border-radius:12px;padding:.85rem;background:rgba(255,255,255,.025)}
+.agentgrid b{color:#fff}.agentgrid p{margin:.3rem 0 0;font-size:.86rem}
 </style></head><body>
 <div class=topbar><div class=topbar-in>
 <a class=brand href="#">TwinEarth<span>.ai</span></a>
@@ -593,15 +610,20 @@ footer{max-width:1180px;margin:auto;padding:1.4rem clamp(.75rem,3vw,1.25rem) 2.6
 </div></div>
 <header><div class=hero><div>
 <div class=eyebrow>TwinEarth.ai Research Platform</div>
-<h1>Agentic AI for 3D Gaussian Splatting &amp; Digital Twins</h1>
-<p class=sub>Pick a place on the map, upload photos, or test low-light RGB and NIR
-capture. The agents plan the reconstruction, estimate quality and cost, and
-build the 3D model. Every section below says clearly what it does, what you
-give, and what you get.</p>
-<div class=cta><a class=primary href="#mapSection">Build a Twin from the Map</a>
-<a class=ghost href="#lowlightDemo">Try Low-Light Analysis</a>
-<a class=ghost href="/web/viewer.html">Open 3D Viewer</a></div>
-<div class=kpi><div><b>10</b><span>Route models</span></div><div><b>RGB + NIR</b><span>Multimodal capture</span></div><div><b>COLMAP</b><span>NIR-first geometry</span></div><div><b>3DGS</b><span>Colab GPU training</span></div></div>
+<h1>Turn maps and photos into 3D digital twins</h1>
+<p class=sub>TwinEarth.ai is an AI platform for 3D Gaussian Splatting and
+geospatial digital twins. Pick any place on Earth, upload photos, or test
+low-light RGB and NIR capture. AI agents plan the reconstruction, check
+quality and cost, and build the 3D model you can orbit, measure and download.</p>
+<div class=cta><a class=primary href="#mapSection">Create 3D Digital Twin</a>
+<a class=ghost href="#uploadSection">Convert Photo to 3D</a>
+<a class=ghost href="/web/viewer.html">Explore Live Demo</a></div>
+<div class=kpi aria-label="Live platform statistics">
+<div><b id=statJobs>…</b><span>Reconstruction jobs planned (live backend)</span></div>
+<div><b id=statModels>…</b><span>AI models live on this page</span></div>
+<div><b id=statApi>…</b><span>Platform API status</span></div>
+<div><b>RGB + NIR</b><span>Low-light capture research</span></div></div>
+<p style="color:var(--mut);font-size:.82rem">Statistics above are read live from this platform backend. No invented numbers.</p>
 </div>
 <figure class=hero-img style="margin:0"><img src="/results/realworld/preview_3d_real.jpg" alt="3D digital twin of the TwinEarth example site">
 <figcaption>Example output: real terrain and buildings as a 3D twin, built by the map pipeline below.</figcaption></figure>
@@ -614,39 +636,46 @@ give, and what you get.</p>
 <div class="card path"><div class=num>01</div><h3>Map to 3D Twin</h3>
 <p>Click any place on Earth. The agent builds its satellite map, elevation
 model and 3D twin with real buildings.</p>
-<div class=io><b>You give:</b> a place on the map<br><b>You get:</b> 2D orthomosaic, DEM, 3D model, ZIP package</div>
+<div class=flowstrip><b>Map place</b> → <b>Satellite + DEM</b> → <b>3D Twin</b> → <b>ZIP / PLY</b></div><div class=io><b>You give:</b> a place on the map<br><b>You get:</b> 2D orthomosaic, DEM, 3D model, ZIP package<br><b>Formats:</b> JPG, PNG, PLY, JSON, ZIP</div>
 <p><a class=dl href="#mapSection">Go to the Map</a></p></div>
 <div class="card path"><div class=num>02</div><h3>Photo to 3D Model</h3>
 <p>Upload one photo for an instant 3D preview, or many overlapping photos
 for a full reconstruction plan with quality and GPU cost estimate.</p>
-<div class=io><b>You give:</b> 1 photo, or a photo set<br><b>You get:</b> live 3D model in the viewer, PLY download</div>
+<div class=flowstrip><b>Photo</b> → <b>AI Depth</b> → <b>3D Reconstruction</b> → <b>PLY</b></div><div class=io><b>You give:</b> 1 photo, or a photo set<br><b>You get:</b> live 3D model in the viewer, PLY download<br><b>Formats:</b> JPG, PNG, PLY</div>
 <p><a class=dl href="#uploadSection">Upload Photos</a></p></div>
 <div class="card path"><div class=num>03</div><h3>Low-Light RGB + NIR</h3>
 <p>Research: can near-infrared rescue 3D reconstruction in the dark?
 Ten models decide the best capture route, with honest evidence.</p>
-<div class=io><b>You give:</b> a dark photo, RGB and NIR pair, or a map place<br><b>You get:</b> converted images, 10 model outputs, 3D preview</div>
+<div class=flowstrip><b>RGB / NIR</b> → <b>10 Models</b> → <b>Best Route</b> → <b>3D Preview</b></div><div class=io><b>You give:</b> a dark photo, RGB and NIR pair, or a map place<br><b>You get:</b> converted images, 10 model outputs, 3D preview<br><b>Formats:</b> JPG, PNG, PLY, ZIP</div>
 <p><a class=dl href="#lowlight">Read the Research</a> <a class=dl href="#lowlightDemo">Try It Live</a></p></div>
 </div></section>
 <section class=card id=allFeatures><span class=seclabel>Everything · All Features</span>
 <h2>All TwinEarth.ai Features on One Page</h2>
-<p>Nothing is hidden. Every model, tool and download below is live on this page.
-Click any card to jump straight to it.</p>
-<div class=grid>
-<div class=card><h3>Whole-World Map Twin</h3><p>Search or click any place, build satellite orthomosaic, DEM, real buildings and 3D twin, download the complete ZIP.</p><a class=dl href="#mapSection">Open Map Twin</a></div>
-<div class=card><h3>All 10 Models on the Map</h3><p>Every map selection runs all ten low-light route models, 10 of 10 cards with votes and probabilities.</p><a class=dl href="#mapModels">Run on Map</a></div>
-<div class=card><h3>One Photo to 3D Model</h3><p>Advanced multi-cue depth turns one photo into a live 3D splat model with depth map and PLY download.</p><a class=dl href="#lowlightDemo">Create from One Photo</a></div>
-<div class=card><h3>Depth Anything V2 — Working AI Model</h3><p>Real learned AI depth from one photo, running in your browser. AI depth map, 3D model in the viewer and PLY download. Your photo never leaves your device.</p><a class=dl href="#depthAnything">Run Depth Anything V2</a></div>
-<div class=card><h3>Photo Set Pipeline Analysis</h3><p>Upload Agent checks sharpness, exposure, EXIF GPS and duplicates. Planner, SfM, Cost and QA agents plan reconstruction with GPU quote.</p><a class=dl href="#uploadSection">Analyse Photos</a></div>
-<div class=card><h3>Multi-View RGB + NIR Builder</h3><p>30 to 80 overlapping RGB views plus matching measured NIR views, pairing validation, Colab-ready ZIP, fused model in viewer, 30-view test model.</p><a class=dl href="#lowlightDemo">Build Multi-View Set</a></div>
-<div class=card><h3>Live 3D Studio Viewer</h3><p>Orbit, zoom, pan, Splat and Points modes, size control, auto-rotate, screenshot, fullscreen and PLY download.</p><a class=dl href="/web/viewer.html">Open 3D Viewer</a></div>
-<div class=card><h3>Low-Light RGB + NIR Research</h3><p>Real evidence, negative NIR result, halogen versus LED, COLMAP and Gaussian Splatting method, prior work, limitations.</p><a class=dl href="#lowlight">Read Research</a></div>
-<div class=card><h3>All 10 Route Models + Ensemble</h3><p>Logistic, Ridge, Naive Bayes, kNN, Decision Tree, Random Forest, Gradient Boosting, MLP, RBF Kernel Ridge, KMeans, plus stacking and soft-vote multimodel with LLM orchestrator.</p><a class=dl href="#allModels">See All 10 Models</a></div>
-<div class=card><h3>Converted Outputs</h3><p>RGB, measured NIR or labelled NIR proxy, RGB+NIR fusion, Retinex reflectance and illumination, NDVI, vegetation mask, texture map and point cloud, all downloadable.</p><a class=dl href="#lowlightDemo">Generate Outputs</a></div>
-<div class=card><h3>COLMAP / 3DGS Colab Pipeline</h3><p>NIR-first COLMAP poses, SuperPoint + LightGlue fallback, dense MVS, official Gaussian Splatting training, point-cloud metrics only.</p><a class=dl href="#colabGeneration">Open Colab Section</a></div>
-<div class=card><h3>Agents and Tools</h3><p>Research Assistant, Create Reconstruction Job, Pipeline Diagnostics, QA quality gate with PSNR SSIM LPIPS thresholds, flight plan, share links, 3D Tiles merge and diff, API.</p><a class=dl href="#moreTools">Open All Tools</a> <a class=dl href="/docs">API Docs</a></div>
-<div class=card><h3>30-Second Video</h3><p>TwinEarth.ai in 30 seconds: map twin, orthomosaic, live viewer, one-photo model and low-light ten models.</p><a class=dl href="#video30">Watch Video</a></div>
-<div class=card><h3>AI Models, Named Clearly</h3><p>TRELLIS.2, Depth Anything V2, COLMAP, Gaussian Splatting (3DGS), SuperPoint + LightGlue, SAM 2, Grounding DINO, BiRefNet and NIRGB-GS, each with live status. Depth Anything V2 runs in your browser on this page.</p><a class=dl href="#aiModels">See Every AI Model</a></div>
-<div class=card><h3>Cinematic 3D Engine Plan</h3><p>How TwinEarth.ai reaches game-engine quality on the web: AI and deep-learning models, GPU pipeline, viewer technology and the three-phase roadmap.</p><a class=dl href="#engineRoadmap">Read the Plan</a></div>
+<p>Five product areas. Filter by what you want to do. Every card is
+labelled Live, Colab or Planned, honestly.</p>
+<div class=filters role=group aria-label="Filter features">
+<button type=button class=on data-filter=all>All</button>
+<button type=button data-filter=create>3D Creation</button>
+<button type=button data-filter=geo>Geospatial AI</button>
+<button type=button data-filter=ai>AI Intelligence</button>
+<button type=button data-filter=research>Research</button>
+<button type=button data-filter=studio>3D Studio</button></div>
+<div class=grid id=featureGrid>
+<div class=card data-cat="geo"><h3>Whole-World Map Twin<span class="badge live">Live</span></h3><p>Search or click any place, build satellite orthomosaic, DEM, real buildings and 3D twin, download the complete ZIP.</p><a class=dl href="#mapSection">Open Map Twin</a></div>
+<div class=card data-cat="geo"><h3>All 10 Models on the Map<span class="badge live">Live</span></h3><p>Every map selection runs all ten low-light route models, 10 of 10 cards with votes and probabilities.</p><a class=dl href="#mapModels">Run on Map</a></div>
+<div class=card data-cat="create"><h3>One Photo to 3D Model<span class="badge live">Live</span></h3><p>Advanced multi-cue depth turns one photo into a live 3D splat model with depth map and PLY download.</p><a class=dl href="#lowlightDemo">Create from One Photo</a></div>
+<div class=card data-cat="ai"><h3>Depth Anything V2 — Working AI Model<span class="badge live">Live</span></h3><p>Real learned AI depth from one photo, running in your browser. AI depth map, 3D model in the viewer and PLY download. Your photo never leaves your device.</p><a class=dl href="#depthAnything">Run Depth Anything V2</a></div>
+<div class=card data-cat="create"><h3>Photo Set Pipeline Analysis<span class="badge live">Live</span></h3><p>Upload Agent checks sharpness, exposure, EXIF GPS and duplicates. Planner, SfM, Cost and QA agents plan reconstruction with GPU quote.</p><a class=dl href="#uploadSection">Analyse Photos</a></div>
+<div class=card data-cat="create"><h3>Multi-View RGB + NIR Builder<span class="badge live">Live</span></h3><p>30 to 80 overlapping RGB views plus matching measured NIR views, pairing validation, Colab-ready ZIP, fused model in viewer, 30-view test model.</p><a class=dl href="#lowlightDemo">Build Multi-View Set</a></div>
+<div class=card data-cat="studio"><h3>Live 3D Studio Viewer<span class="badge live">Live</span></h3><p>Orbit, zoom, pan, Splat and Points modes, size control, auto-rotate, screenshot, fullscreen and PLY download.</p><a class=dl href="/web/viewer.html">Open 3D Viewer</a></div>
+<div class=card data-cat="research"><h3>Low-Light RGB + NIR Research<span class="badge live">Live</span></h3><p>Real evidence, negative NIR result, halogen versus LED, COLMAP and Gaussian Splatting method, prior work, limitations.</p><a class=dl href="#lowlight">Read Research</a></div>
+<div class=card data-cat="ai"><h3>All 10 Route Models + Ensemble<span class="badge live">Live</span></h3><p>Logistic, Ridge, Naive Bayes, kNN, Decision Tree, Random Forest, Gradient Boosting, MLP, RBF Kernel Ridge, KMeans, plus stacking and soft-vote multimodel with LLM orchestrator.</p><a class=dl href="#allModels">See All 10 Models</a></div>
+<div class=card data-cat="research"><h3>Converted Outputs<span class="badge live">Live</span></h3><p>RGB, measured NIR or labelled NIR proxy, RGB+NIR fusion, Retinex reflectance and illumination, NDVI, vegetation mask, texture map and point cloud, all downloadable.</p><a class=dl href="#lowlightDemo">Generate Outputs</a></div>
+<div class=card data-cat="create"><h3>COLMAP / 3DGS Colab Pipeline<span class="badge colab">Colab</span></h3><p>NIR-first COLMAP poses, SuperPoint + LightGlue fallback, dense MVS, official Gaussian Splatting training, point-cloud metrics only.</p><a class=dl href="#colabGeneration">Open Colab Section</a></div>
+<div class=card data-cat="ai"><h3>Agents and Tools<span class="badge live">Live</span></h3><p>Research Assistant, Create Reconstruction Job, Pipeline Diagnostics, QA quality gate with PSNR SSIM LPIPS thresholds, flight plan, share links, 3D Tiles merge and diff, API.</p><a class=dl href="#moreTools">Open All Tools</a> <a class=dl href="/docs">API Docs</a></div>
+<div class=card data-cat="studio"><h3>30-Second Video<span class="badge live">Live</span></h3><p>TwinEarth.ai in 30 seconds: map twin, orthomosaic, live viewer, one-photo model and low-light ten models.</p><a class=dl href="#video30">Watch Video</a></div>
+<div class=card data-cat="ai"><h3>AI Models, Named Clearly<span class="badge live">Live</span></h3><p>TRELLIS.2, Depth Anything V2, COLMAP, Gaussian Splatting (3DGS), SuperPoint + LightGlue, SAM 2, Grounding DINO, BiRefNet and NIRGB-GS, each with live status. Depth Anything V2 runs in your browser on this page.</p><a class=dl href="#aiModels">See Every AI Model</a></div>
+<div class=card data-cat="studio"><h3>Cinematic 3D Engine Plan<span class="badge planned">Planned</span></h3><p>How TwinEarth.ai reaches game-engine quality on the web: AI and deep-learning models, GPU pipeline, viewer technology and the three-phase roadmap.</p><a class=dl href="#engineRoadmap">Read the Plan</a></div>
 </div>
 <div id=video30 style="margin-top:1.2rem"><h3>TwinEarth.ai — 30-Second Video</h3>
 <video controls preload="none" poster="/results/realworld/preview_3d_real.jpg" style="width:100%;max-width:960px;border-radius:14px;border:1px solid var(--line);background:#000">
@@ -662,23 +691,33 @@ needs a GPU server.</p>
 <div class=purpose><span><b>Live in your browser today:</b> Depth Anything V2 Small</span><span><b>Live on this server today:</b> 10 route models, multi-cue depth, map twin</span><span><b>GPU / Colab:</b> TRELLIS.2, COLMAP, Gaussian Splatting</span></div>
 <div class=tablewrap><table>
 <tr><th>Model</th><th>What it does</th><th>Status</th><th>Where it runs</th></tr>
-<tr><td><b>TRELLIS.2</b> (4B)</td><td>One photo to a full textured PBR 3D object (GLB) you can turn fully around. MIT licence.</td><td>Planned, GPU worker</td><td>GPU server, NVIDIA 24 GB VRAM, Linux</td></tr>
-<tr><td><b>TripoSR</b></td><td>Fast fallback: one photo to a 3D mesh in seconds. MIT licence.</td><td>Planned fallback</td><td>GPU server, about 6 GB VRAM</td></tr>
-<tr><td><b>Depth Anything V2 Small</b></td><td>AI depth from one photo: real learned depth map, far better than a brightness formula. Apache-2.0.</td><td><b>Working below, try it now</b></td><td>Your browser, WebGPU or WASM, photo never leaves your device</td></tr>
-<tr><td><b>COLMAP</b></td><td>Camera poses and sparse point cloud from many overlapping photos (Structure-from-Motion), then dense MVS.</td><td>Working via Colab pipeline</td><td>Colab GPU today, server GPU next</td></tr>
-<tr><td><b>Gaussian Splatting (3DGS)</b></td><td>Photoreal 3D scene trained from COLMAP poses and photos. Official training code.</td><td>Working via Colab pipeline</td><td>Colab GPU today, server GPU next</td></tr>
-<tr><td><b>SuperPoint + LightGlue</b></td><td>Deep feature matching that survives dark and low-texture photos where SIFT fails. Feeds COLMAP.</td><td>In Colab pipeline as fallback</td><td>Colab / GPU</td></tr>
-<tr><td><b>NIRGB-GS</b></td><td>Low-light formulation: NIR guides geometry, RGB gives colour, NIR-first COLMAP poses.</td><td>Research method on this page</td><td>Colab pipeline</td></tr>
-<tr><td><b>SAM 2</b></td><td>Segmentation: clean object cutout with sharp edges before 3D generation.</td><td>Planned, Phase 1</td><td>Browser or server</td></tr>
-<tr><td><b>Grounding DINO</b></td><td>Finds an object in a photo from a text prompt, for example "the plant".</td><td>Planned, Phase 1</td><td>Browser or server</td></tr>
-<tr><td><b>BiRefNet</b></td><td>Background removal so TRELLIS.2 gets a clean single object.</td><td>Planned, Phase 1</td><td>Browser or server</td></tr>
-<tr><td><b>10 TwinEarth.ai route models</b></td><td>Logistic Regression, Ridge, Gaussian Naive Bayes, kNN, Decision Tree, Random Forest, Gradient Boosting, MLP, RBF Kernel Ridge, KMeans, plus stacking and soft-vote ensemble. Decide RGB, NIR or RGB+NIR capture route.</td><td><b>Live on this page</b></td><td>This server and your browser</td></tr>
-<tr><td><b>LLM orchestrator</b></td><td>Explains the ten-model decision in plain words. Guarded: it never invents numbers, rules fallback if the live model is unreachable.</td><td><b>Live on this page</b></td><td>Server</td></tr>
-<tr><td><b>Multi-cue depth (server)</b></td><td>Centre saliency, colour segmentation, saturation, texture and edge-aware filtering turn one photo into a splat model instantly.</td><td><b>Live on this page</b></td><td>This server</td></tr>
+<tr><td><b>TRELLIS.2</b> (4B)</td><td>One photo to a full textured PBR 3D object (GLB) you can turn fully around. MIT licence.</td><td>Planned, GPU worker<span class="badge planned">Planned</span></td><td>GPU server, NVIDIA 24 GB VRAM, Linux</td></tr>
+<tr><td><b>TripoSR</b></td><td>Fast fallback: one photo to a 3D mesh in seconds. MIT licence.</td><td>Planned fallback<span class="badge planned">Planned</span></td><td>GPU server, about 6 GB VRAM</td></tr>
+<tr><td><b>Depth Anything V2 Small</b></td><td>AI depth from one photo: real learned depth map, far better than a brightness formula. Apache-2.0.</td><td><b>Working below, try it now</b><span class="badge live">Live</span></td><td>Your browser, WebGPU or WASM, photo never leaves your device</td></tr>
+<tr><td><b>COLMAP</b></td><td>Camera poses and sparse point cloud from many overlapping photos (Structure-from-Motion), then dense MVS.</td><td>Working via Colab pipeline<span class="badge colab">Colab</span></td><td>Colab GPU today, server GPU next</td></tr>
+<tr><td><b>Gaussian Splatting (3DGS)</b></td><td>Photoreal 3D scene trained from COLMAP poses and photos. Official training code.</td><td>Working via Colab pipeline<span class="badge colab">Colab</span></td><td>Colab GPU today, server GPU next</td></tr>
+<tr><td><b>SuperPoint + LightGlue</b></td><td>Deep feature matching that survives dark and low-texture photos where SIFT fails. Feeds COLMAP.</td><td>In Colab pipeline as fallback<span class="badge colab">Colab</span></td><td>Colab / GPU</td></tr>
+<tr><td><b>NIRGB-GS</b></td><td>Low-light formulation: NIR guides geometry, RGB gives colour, NIR-first COLMAP poses.</td><td>Research method on this page<span class="badge colab">Colab</span></td><td>Colab pipeline</td></tr>
+<tr><td><b>SAM 2</b></td><td>Segmentation: clean object cutout with sharp edges before 3D generation.</td><td>Planned, Phase 1<span class="badge planned">Planned</span></td><td>Browser or server</td></tr>
+<tr><td><b>Grounding DINO</b></td><td>Finds an object in a photo from a text prompt, for example "the plant".</td><td>Planned, Phase 1<span class="badge planned">Planned</span></td><td>Browser or server</td></tr>
+<tr><td><b>BiRefNet</b></td><td>Background removal so TRELLIS.2 gets a clean single object.</td><td>Planned, Phase 1<span class="badge planned">Planned</span></td><td>Browser or server</td></tr>
+<tr><td><b>10 TwinEarth.ai route models</b></td><td>Logistic Regression, Ridge, Gaussian Naive Bayes, kNN, Decision Tree, Random Forest, Gradient Boosting, MLP, RBF Kernel Ridge, KMeans, plus stacking and soft-vote ensemble. Decide RGB, NIR or RGB+NIR capture route.</td><td><b>Live on this page</b><span class="badge live">Live</span></td><td>This server and your browser</td></tr>
+<tr><td><b>LLM orchestrator</b></td><td>Explains the ten-model decision in plain words. Guarded: it never invents numbers, rules fallback if the live model is unreachable.</td><td><b>Live on this page</b><span class="badge live">Live</span></td><td>Server</td></tr>
+<tr><td><b>Multi-cue depth (server)</b></td><td>Centre saliency, colour segmentation, saturation, texture and edge-aware filtering turn one photo into a splat model instantly.</td><td><b>Live on this page</b><span class="badge live">Live</span></td><td>This server</td></tr>
 </table></div>
 <p>Honest rule: a model is only marked live when it actually runs. TRELLIS.2
 needs a 24 GB GPU worker account, so it is labelled planned, not live.
 Depth Anything V2 Small is live right here:</p>
+<div class=card style="margin-top:1rem"><h3>Which model should I use?</h3>
+<p>Tell TwinEarth.ai your input and goal. The recommendation only points to
+models that are actually available, and says clearly when GPU is needed.</p>
+<label>Your input <select id=recInput><option value=one>One photo</option>
+<option value=many>Many overlapping photos</option><option value=map>A map place</option>
+<option value=dark>Dark RGB / NIR photos</option></select></label>
+<label>Your goal <select id=recGoal><option value=preview>Fast 3D preview</option>
+<option value=real>Real measured reconstruction</option><option value=object>Full 3D object</option></select></label>
+<button type=button id=recBtn>Recommend Model</button>
+<div id=recOut><p class=empty>No recommendation yet.</p></div></div>
 <div class=card id=depthAnything style="margin-top:1rem">
 <h3>Working Model: Depth Anything V2 Small, in Your Browser</h3>
 <p>Choose one photo and press the button. The AI model (about 27 MB, cached
@@ -836,15 +875,30 @@ under the map. Map input is an estimate preview, not satellite measurement.</p>
 The <b>Upload Agent</b> checks every frame (sharpness, exposure, EXIF GPS,
 duplicates), then Planner, SfM, Cost and QA agents decide the full
 reconstruction plan with a GPU quote and predicted quality.</p>
+<p class=empty id=dropZone>Drag and drop photos here, or choose files below. Drone and mobile photos both work.</p>
 <input type=file id=uploadFiles accept="image/*" multiple>
 <select id=uploadScene><option>aerial</option><option>outdoor</option>
 <option>indoor</option></select>
 <button id=uploadBtn onclick=uploadPhotos() style="font-weight:700"> Run Pipeline Analysis</button>
 <button id=modelBtn onclick=makeModel() style="font-weight:700"> Generate 3D Model</button>
+<div class=timeline id=procTimeline aria-label="Live processing timeline">
+<div data-step=upload>○ Upload</div><div data-step=quality>○ Image quality analysis</div>
+<div data-step=plan>○ Reconstruction planning</div><div data-step=model>○ 3D model generation</div>
+<div data-step=export>○ Export ready</div></div>
 <div id=modelResult></div>
 <div id=uploadResult></div></section>
 <section class=card id=moreTools><span class=seclabel>All Tools</span>
-<h2>More Tools — All Open</h2><p>Research Assistant, reconstruction jobs and diagnostics are open below. QA thresholds, flight plan, share links and 3D Tiles tools are in the <a href="/docs">API documentation</a>.</p>
+<h2>AI Agents and Tools — All Open</h2>
+<div class=agentgrid>
+<div><b>Vision Agent</b><p>Sharpness, exposure, GPS and duplicate checks on every photo.</p></div>
+<div><b>Mapping Agent</b><p>Satellite, DEM, buildings and footprint for any map place.</p></div>
+<div><b>Reconstruction Agent</b><p>Chooses SfM, COLMAP and Gaussian Splatting settings.</p></div>
+<div><b>Quality Agent</b><p>PSNR, SSIM and LPIPS quality gate before publishing.</p></div>
+<div><b>GPU Cost Agent</b><p>Quotes GPU type, time and cost before you commit.</p></div>
+<div><b>Orchestrator Agent</b><p>Coordinates every agent and writes an auditable decision log.</p></div>
+</div>
+<p>Autonomous workflow: upload photos, the agents analyse, plan, quote and
+prepare reconstruction. You approve before any paid GPU work.</p><p>Research Assistant, reconstruction jobs and diagnostics are open below. QA thresholds, flight plan, share links and 3D Tiles tools are in the <a href="/docs">API documentation</a>.</p>
 <details open><summary>Research Assistant — ask questions about the pipeline</summary>
 <p>Ask about the pipeline, a build, your upload, or how to capture better
 photos. The AI answers using the latest build/upload context.</p>
@@ -865,6 +919,12 @@ photos. The AI answers using the latest build/upload context.</p>
 <section id=examples><span class=seclabel>Example Outputs</span>
 <h2>What the Output Looks Like</h2>
 <p style="color:var(--mut)">Real outputs from the TwinEarth example site, so you know what each product is before you build your own.</p></section>
+<section class=card id=beforeAfter><h3>Before / After — drag the slider</h3>
+<p>Left: satellite orthomosaic. Right: the 3D twin built from it. Same TwinEarth example site, real pipeline output.</p>
+<div class=ba><span class=lab style="left:10px">Satellite</span><span class=lab style="right:10px">3D Twin</span>
+<img src="/results/realworld/orthomosaic_real.jpg" alt="Satellite orthomosaic before">
+<div class=after id=baAfter style="width:50%"><img src="/results/realworld/preview_3d_real.jpg" alt="3D twin after"></div>
+<input type=range id=baRange min=0 max=100 value=50 aria-label="Before after comparison slider"></div></section>
 <section class=grid id=exampleGrid>
 <div class=card><h3>Example: Real-world 2D orthomosaic — TwinEarth example site</h3><img src="/results/realworld/orthomosaic_real.png" alt="TwinEarth example site satellite orthomosaic">
 <p>Real satellite imagery (Esri World Imagery, 1.1 m/px) stitched over 843×843 m. Sources in /demo/realworld.</p>
@@ -1094,6 +1154,16 @@ model package export.</p>
 <button type=button id=llAskBtn onclick="window.llAsk&&llAsk()">Ask</button>
 <div id=llAnswer></div></details>
 </section>
+
+<section class=card id=workspace><span class=seclabel>My Workspace</span>
+<h2>My Projects on This Device</h2>
+<p>Your recent TwinEarth.ai activity on this browser: map twins built,
+photo analyses and models generated. Stored only on your device, no account
+needed. Cloud accounts, team sharing and GPU credits arrive in Phase 3.</p>
+<div id=wsList><p class=empty>No activity yet. Build a map twin or convert a photo and it will appear here.</p></div>
+<button type=button class=secondary id=wsClear>Clear Workspace History</button>
+<div class=cta><a class=primary href="#mapSection">Create 3D Digital Twin</a>
+<a class=ghost href="#uploadSection">Convert Photo to 3D</a></div></section>
 </main>
 <footer><span><b style="color:#fff">TwinEarth.ai</b> · Agentic Digital Twin Pipeline</span>
 <a href="#start">Start Here</a><a href="#mapSection">Map Twin</a><a href="#lowlight">Low-Light Research</a>
@@ -1479,8 +1549,12 @@ try{
  const satellite=L.tileLayer(
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   {attribution:'Esri, Maxar, Earthstar Geographics',maxZoom:19});
+ const terrain=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+  {attribution:'OpenTopoMap, OpenStreetMap contributors',maxZoom:17});
+ const dark=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+  {attribution:'OpenStreetMap contributors, CARTO',maxZoom:19});
  map=L.map('map',{layers:[satellite],worldCopyJump:true,minZoom:2}).setView([24,60],3);
- L.control.layers({'Satellite':satellite,'Map':street}).addTo(map);
+ L.control.layers({'Satellite':satellite,'Street':street,'Terrain':terrain,'Dark':dark}).addTo(map);
  marker=L.marker([sel.lat,sel.lon]).addTo(map);
  map.on('click',async e=>{
   select(e.latlng.lat,e.latlng.lng,'Selected place');
@@ -1579,6 +1653,7 @@ async function buildTwin(){
     new Blob([plyText],{type:'model/ply'})),slug+'-3d-model.ply');
   $('twinResult').style.display='block';
   $('twinStatus').textContent=' Done! The 2D image, 3D model and DEM are below.';
+  if(window.teSave)teSave('Map Twin',j.name+' · '+j.buildings+' buildings · '+j.points.toLocaleString()+' points');
   $('twinResult').scrollIntoView({behavior:'smooth'});
  }catch(err){
   $('twinStatus').textContent=err.name==='AbortError'
@@ -1778,17 +1853,72 @@ window.runDepthAnything=async function(){
  }
 };
 </script>
+
+<script>
+(function(){
+ const $=id=>document.getElementById(id);
+ // Live stats from real backend only
+ fetch('/jobs').then(r=>r.json()).then(j=>{if($('statJobs'))$('statJobs').textContent=Array.isArray(j)?j.length:'—';}).catch(()=>{if($('statJobs'))$('statJobs').textContent='—';});
+ fetch('/health').then(r=>r.json()).then(j=>{if($('statApi'))$('statApi').textContent=j.status==='ok'?'Online':'—';}).catch(()=>{if($('statApi'))$('statApi').textContent='Offline';});
+ if($('statModels'))$('statModels').textContent=document.querySelectorAll('#aiModels .badge.live').length+' live rows';
+ // Feature category filter
+ document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{
+   document.querySelectorAll('[data-filter]').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+   const f=b.dataset.filter;
+   document.querySelectorAll('#featureGrid [data-cat]').forEach(c=>c.style.display=(f==='all'||c.dataset.cat===f)?'':'none');});
+ // Model recommender (honest availability)
+ const rec={one:{preview:'Depth Anything V2 Small, live in your browser below. Fast AI depth and 3D preview, photo stays on your device.',
+   real:'One photo cannot measure a real scene. Use Depth Anything V2 for preview, then capture overlapping photos for COLMAP reconstruction.',
+   object:'TRELLIS.2 is the right model for a full textured object, but it needs a 24 GB GPU worker and is Planned, not live. Today: Depth Anything V2 preview.'},
+  many:{preview:'Multi-view builder plus fused preview in the viewer, live on this page.',
+   real:'COLMAP camera poses plus Gaussian Splatting via the Colab pipeline, working today. Server GPU route is Phase 2.',
+   object:'COLMAP plus Gaussian Splatting for a measured scene; TRELLIS.2 for a single generated object is Planned on GPU.'},
+  map:{preview:'Map Twin, live: satellite, DEM, buildings and 3D twin in under a minute.',
+   real:'Map Twin gives estimated terrain and buildings from satellite and DEM data, labelled estimated, not surveyed.',
+   object:'Map Twin for place-scale twins. Single-object generation is TRELLIS.2, Planned on GPU.'},
+  dark:{preview:'Ten route models plus converted RGB, NIR, fusion, Retinex and NDVI outputs, live in Try Analysis.',
+   real:'NIR-first COLMAP plus Gaussian Splatting in Colab, point-cloud metrics only, no brightening.',
+   object:'Dark capture first: ten models choose RGB, NIR or RGB+NIR. Object generation on GPU is Planned.'}};
+ if($('recBtn'))$('recBtn').onclick=()=>{$('recOut').innerHTML='<p class=status>'+rec[$('recInput').value][$('recGoal').value]+'</p>';};
+ // Before/after slider
+ if($('baRange'))$('baRange').oninput=e=>{$('baAfter').style.width=e.target.value+'%';};
+ // Drag and drop upload
+ const dz=$('dropZone');
+ if(dz){['dragover','dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();
+   dz.style.borderColor=ev==='dragover'?'var(--acc)':'';}));
+  dz.addEventListener('drop',e=>{const f=e.dataTransfer.files;if(f.length){$('uploadFiles').files=f;
+   dz.textContent=f.length+' photo(s) ready. Press Run Pipeline Analysis.';setStep('upload','done');}});}
+ // Processing timeline + workspace history
+ window.setStep=function(step,state){const el=document.querySelector('[data-step="'+step+'"]');
+   if(el){el.className=state;el.textContent=(state==='done'?'✓ ':'⏳ ')+el.textContent.replace(/^[○✓⏳] /,'');}};
+ window.teSave=function(kind,label){try{const k='twinearth-workspace';
+   const a=JSON.parse(localStorage.getItem(k)||'[]');
+   a.unshift({kind:kind,label:label,at:new Date().toLocaleString()});
+   localStorage.setItem(k,JSON.stringify(a.slice(0,30)));renderWs();}catch(_){}};
+ function renderWs(){const el=$('wsList');if(!el)return;
+   let a=[];try{a=JSON.parse(localStorage.getItem('twinearth-workspace')||'[]');}catch(_){}
+   el.innerHTML=a.length?a.map(x=>'<div class=job><b>'+x.kind+'</b> · '+x.label+'<br>'+x.at+'</div>').join('')
+     :'<p class=empty>No activity yet. Build a map twin or convert a photo and it will appear here.</p>';}
+ renderWs();
+ if($('wsClear'))$('wsClear').onclick=()=>{localStorage.removeItem('twinearth-workspace');renderWs();};
+ const obs=(id,fn)=>{const el=$(id);if(el)new MutationObserver(()=>fn(el.textContent||'')).observe(el,{childList:true,subtree:true,characterData:true});};
+ obs('twinStatus',t=>{if(/Done/.test(t)){setStep('model','done');setStep('export','done');}});
+ obs('uploadResult',t=>{if(/kept/.test(t)){setStep('upload','done');setStep('quality','done');setStep('plan','done');}});
+ obs('modelResult',t=>{if(/splat|points|PLY|model/i.test(t)&&t.length>20){setStep('model','done');setStep('export','done');}});
+})();
+</script>
 </body></html>"""
 
 
 # --- Separate page per feature under /home/ (29 Dec 2026) -----------------
 # slug -> (page title, main> section ids shown, element to scroll to, hero?)
 PAGES = {
-    "home": ("Home", ["start", "allFeatures"], None, True),
+    "home": ("Home", ["start", "allFeatures", "workspace"], None, True),
+    "workspace": ("My Workspace", ["workspace"], None, False),
     "features": ("All Features", ["allFeatures"], None, False),
     "map": ("Map to 3D Twin", ["mapSection"], None, False),
     "photo": ("Photo to 3D Model", ["uploadSection"], None, False),
-    "examples": ("Example Outputs", ["examples", "exampleGrid"], None, False),
+    "examples": ("Example Outputs", ["examples", "beforeAfter", "exampleGrid"], None, False),
     "tools": ("Agents and Tools", ["moreTools", "diagnostics"], None, False),
     "low-light": ("Low-Light RGB + NIR Research",
                   ["researchIntro", "lowlight"], None, False),
@@ -1813,14 +1943,16 @@ ANCHOR_PAGES = {
     "allModels": "/home/models/", "colabGeneration": "/home/colab/",
     "aiModels": "/home/ai-models/", "depthAnything": "/home/depth/",
     "engineRoadmap": "/home/engine-plan/", "video30": "/home/video/",
+    "workspace": "/home/workspace/",
 }
-NAV = [("home", "Home", "/home/"), ("features", "All Features",
-        "/home/features/"), ("map", "Map Twin", "/home/map/"),
-       ("photo", "Photo 3D", "/home/photo/"),
+NAV = [("home", "Home", "/home/"), ("map", "Explore · Map Twin",
+        "/home/map/"), ("photo", "Photo to 3D", "/home/photo/"),
+       ("viewer", "3D Viewer", "/web/viewer.html"),
+       ("ai-models", "AI Studio · Models", "/home/ai-models/"),
        ("analysis", "Try Analysis", "/home/analysis/"),
-       ("ai-models", "AI Models", "/home/ai-models/"),
        ("low-light", "Research", "/home/low-light/"),
-       ("viewer", "3D Viewer", "/web/viewer.html")]
+       ("workspace", "My Workspace", "/home/workspace/"),
+       ("features", "All Features", "/home/features/")]
 
 
 def render_page(slug: str) -> str:

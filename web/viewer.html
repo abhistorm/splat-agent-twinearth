@@ -61,6 +61,12 @@ Drag to orbit · scroll or pinch to zoom · right-drag to pan.</div>
 <button id="modeSplat" class="on" title="Soft Gaussian splat rendering">Splat</button>
 <button id="modePoints" title="Sharp point rendering">Points</button>
 <span class="sep"></span>
+<span class="lab">Render</span>
+<button id="rmStandard" title="Standard rendering">Standard</button>
+<button id="rmRealistic" class="on" title="ACES tone mapping and environment fog">Realistic</button>
+<button id="rmCinematic" title="Stronger contrast, fog and auto-rotate">Cinematic</button>
+<button id="rmPerf" title="Lower pixel ratio for smooth phone viewing">Performance</button>
+<span class="sep"></span>
 <span class="lab">Size</span><input type="range" id="size" min="0.3" max="3" step="0.05" value="1">
 <button id="rotate" class="on" title="Auto-rotate">Rotate</button>
 <span class="sep"></span>
@@ -290,6 +296,26 @@ $('file').onchange = async e => {
     'Local file: ' + e.target.files[0].name);
 };
 // Live push from the dashboard: a freshly generated model replaces the scene.
+// Render modes: honest viewer settings, no fake HDR claims.
+const renderModes={
+ standard:{exposure:1.0,fog:[1400,7000],pr:Math.min(devicePixelRatio||1,1.5),rotate:false},
+ realistic:{exposure:1.12,fog:[900,5200],pr:Math.min(devicePixelRatio||1,innerWidth<640?1.5:2),rotate:false},
+ cinematic:{exposure:1.28,fog:[650,4200],pr:Math.min(devicePixelRatio||1,innerWidth<640?1.5:2),rotate:true},
+ performance:{exposure:1.05,fog:[1600,8000],pr:1,rotate:false}};
+function setRenderMode(name){
+ const m=renderModes[name]; if(!m) return;
+ renderer.toneMappingExposure=m.exposure;
+ scene.fog.near=m.fog[0]; scene.fog.far=m.fog[1];
+ renderer.setPixelRatio(m.pr); resizeRenderer();
+ ['Standard','Realistic','Cinematic','Perf'].forEach(k=>$('rm'+k).classList.remove('on'));
+ $('rm'+(name==='performance'?'Perf':name[0].toUpperCase()+name.slice(1))).classList.add('on');
+ if(m.rotate && !controls.autoRotate) $('rotate').click();
+ statusEl.textContent='Render mode: '+name+' (ACES tone mapping, exposure '+m.exposure+').';
+}
+$('rmStandard').onclick=()=>setRenderMode('standard');
+$('rmRealistic').onclick=()=>setRenderMode('realistic');
+$('rmCinematic').onclick=()=>setRenderMode('cinematic');
+$('rmPerf').onclick=()=>setRenderMode('performance');
 addEventListener('message', e => {
   if (e.data && e.data.type === 'twinearth-ply' && e.data.ply)
     showPLY(e.data.ply, e.data.label || 'Live generated model');
