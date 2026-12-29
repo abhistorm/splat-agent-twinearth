@@ -710,6 +710,7 @@ needs a GPU server.</p>
 <button type=button data-mfilter=dark>Low-Light</button>
 <button type=button data-mfilter=planned>Planned GPU</button></div>
 <div class=grid id=modelCatGrid>
+<div class=card data-mcat="photo3d depth dark recon"><h3>Advanced Colab: 12 Samples<span class="badge colab">Colab</span></h3><p>12 ready sample scenes, har sample par 8 converted outputs, 10 route models, depth 3D PLY aur 30-view fusion. Run all, phir apni photo.</p><a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/twinearth_advanced_samples_colab.ipynb">Open Advanced Samples Colab</a></div>
 <div class=card data-mcat="photo3d depth"><h3>Depth Anything V2 Small<span class="badge live">Live</span></h3><p>Easy: one photo becomes a depth map and 3D preview in your browser.</p></div>
 <div class=card data-mcat="photo3d"><h3>Multi-Cue Depth 3D<span class="badge live">Live</span></h3><p>Easy: server builds an instant 3D splat model from one photo.</p></div>
 <div class=card data-mcat="vision"><h3>BiRefNet<span class="badge live">Live</span></h3><p>Easy: removes the background and gives a transparent cutout.</p></div>
