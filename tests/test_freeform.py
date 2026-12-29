@@ -81,6 +81,12 @@ class TestFreeformChat(unittest.TestCase):
         r = agent_chat.chat("ek aur variation banao", history=hist)
         self.assertIn("run_live_builder", r["actions"])
 
+    def test_naming_a_thing_also_builds(self):
+        for msg in ("castle on a mountain near a lake", "ek bada mandir",
+                    "red helicopter"):
+            r = agent_chat.chat(msg)
+            self.assertIn("run_live_builder", r["actions"], msg)
+
     def test_other_tools_still_route(self):
         self.assertEqual(agent_chat.chat(
             "import image and make 3d model")["intent"], "import_photo")

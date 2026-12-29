@@ -991,6 +991,15 @@ def chat(message: str, llm: str = "backend", history=None) -> dict:
         result = fn(text)
         result["llm_route"] = llm
         return _finish(result, started, fn.__name__)
+    # Just naming a thing also builds it: "castle on a mountain near a
+    # lake", "ek bada mandir", "red helicopter". Questions still answer.
+    if not re.search(r"\b(kya|what|how|kyun|kyu|why|kahan|kaha|where|"
+                     r"batao|bata|explain|samjhao)\b|\?", text.lower()):
+        objects = freeform.parse_description(text)
+        if objects and objects[0]["kind"] != "generic":
+            result = build3d_chat(text)
+            result["llm_route"] = llm
+            return _finish(result, started, "build3d_chat")
     ai = ai_agent.ask_ai(
         "User request to TwinEarth.ai agentic system: " + text +
         ". Answer briefly, say which TwinEarth.ai tool you would run "
