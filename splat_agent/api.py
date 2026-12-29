@@ -489,7 +489,8 @@ M.Tech Data Science &amp; AI, IIT Patna, for the TwinEarth.ai assignment.</p>
 <main>
 <section class=card><h3> Geospatial Twin Builder: Whole-world map</h3>
 <p>This map covers the <b>whole Earth</b> — zoom out and <b>click</b> any
-country or city, or search for a place by name. Then press
+country or city, or search for a place by name. Selecting a place immediately
+runs <b>all ten low-light route models</b> under the map. Then press
 <b>Build Twin</b> and the agent fetches real satellite imagery, real terrain
 (DEM) and real buildings to build that place's 2D orthomosaic + 3D model.</p>
 <div style="display:flex;flex-wrap:wrap;gap:.3rem;align-items:center">
@@ -513,6 +514,14 @@ country or city, or search for a place by name. Then press
 <button onclick="preset(35.6595,139.7005,'Shibuya Tokyo')"> Tokyo</button>
 </div>
 <div id=map></div>
+<div id=mapModels>
+<h3>Ten Low-Light Route Models on the Map (10 of 10)</h3>
+<p>Click any place on the map, search for a place, or use a Try button. All ten
+route models run on that map selection and every model card appears here, directly
+under the map. Map input is an estimate preview, not satellite measurement.</p>
+<button type=button id=mapModelsBtn onclick="window.llRunMap&&llRunMap()">Run 10 Models on Selected Place</button>
+<div id=mapModelResult><p class=empty>Click the map to run all ten models on the selected place.</p></div>
+</div>
 <p id=twinStatus></p>
 <div id=twinResult>
 <h3 id=twinTitle></h3><p id=twinMeta></p>
@@ -578,118 +587,200 @@ fails, paste its log here and the agent tells you the cause and the fix.</p>
 <textarea id=log rows=3 style="width:96%" placeholder="Paste a COLMAP / training log here… (example: ModuleNotFoundError: No module named 'diff_gaussian_rasterization')"></textarea>
 <br><button onclick=diagnose()>Diagnose</button>
 <div id=diagResult></div></section>
-<section class=card id=lowlight><h3> Low-Light 3D Reconstruction: RGB, NIR and RGB+NIR Multimodel</h3>
-<p>SplatAgent is connected to the Tree GS low-light theory test. Dark captures are used
-<b>exactly as captured, with no brightening</b>. Ten different models predict which route —
-RGB, NIR or RGB+NIR — keeps COLMAP camera poses and the dense point cloud in the dark,
-the multimodel gives the final decision, and the LLM orchestrator explains it and plans
-the next capture. Only <b>point-cloud generation metrics</b> are reported
-(pose recovery, dense points, Chamfer, RMSE, precision, recall, F-score).
-<b>No rendering metrics.</b></p>
-<p><b>Honest status:</b> accuracies below are from a <b>synthetic simulation</b>
-(1,200 test samples), labelled synthetic everywhere. This is an advanced prototype
-architecture, not yet experimental proof. No new real-capture result is claimed.
-Next step: one real plant capture set with RGB and NIR at two or three light levels
-under halogen and LED, then the same metrics for all three routes. No architecture
-change until the theory test is clear.</p>
-<details><summary style="cursor:pointer;font-weight:800;color:#e8eef4"> Research Detail: Workflow, Metrics, Model Table and Charts (Synthetic Archive)</summary>
-<div class=grid>
-<div class=card><h3>Workflow</h3><img src="/results/lowlight/image1_workflow_rgb_nir.png" alt="Low light RGB NIR workflow"></div>
-<div class=card><h3>When NIR can help</h3><img src="/results/lowlight/image2_when_nir_can_help.png" alt="When NIR can help"></div>
-<div class=card><h3>Metrics reported</h3><img src="/results/lowlight/image4_metrics_reported.png" alt="Point cloud metrics reported"></div>
-<div class=card><h3>Synthetic code test only</h3><img src="/results/lowlight/image3_synthetic_code_test_not_a_result.png" alt="Synthetic code test only, not a result">
-<p>Synthetic code test only. Not a result — do not quote its numbers.</p></div>
+<section id=lowlight class=paper>
+<style>
+.paper{background:#f7f5f0;color:#1a1d21;border-radius:18px;padding:clamp(1.4rem,4vw,3.2rem);font-family:Georgia,'Times New Roman',serif}
+.paper .venue{font-family:Inter,system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;font-size:.72rem;color:#6b7280;text-align:center}
+.paper h2{font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.15;text-align:center;margin:.7rem auto .5rem;max-width:820px;font-weight:700}
+.paper .authors{text-align:center;color:#374151;font-family:Inter,system-ui,sans-serif;font-size:.95rem}
+.paper .affil{text-align:center;color:#6b7280;font-family:Inter,system-ui,sans-serif;font-size:.85rem;margin-bottom:1.2rem}
+.paper .links{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;font-family:Inter,system-ui,sans-serif;margin:1rem 0 1.6rem}
+.paper .links a{background:#111827;color:#fff;padding:.55rem 1rem;border-radius:999px;text-decoration:none;font-size:.88rem;font-weight:600}
+.paper h3{color:#111827;font-family:Inter,system-ui,sans-serif;font-size:1.05rem;letter-spacing:.02em;border-bottom:2px solid #111827;padding-bottom:.35rem;margin:2rem 0 .8rem}
+.paper p{color:#2b2f36;font-size:1rem}
+.paper .abstract{max-width:860px;margin:auto}
+.paper .finding{background:#fff;border:1px solid #d8d2c4;border-left:5px solid #b45309;padding:1rem 1.2rem;border-radius:8px;margin:1.2rem 0}
+.paper table{font-family:Inter,system-ui,sans-serif;font-size:.88rem;background:#fff}
+.paper th{color:#111827;background:#ece7db;text-transform:none;letter-spacing:0}
+.paper td{color:#2b2f36;border-bottom:1px solid #e5e0d3}
+.paper .figcap{font-family:Inter,system-ui,sans-serif;font-size:.82rem;color:#6b7280;text-align:center;margin:.5rem 0 1rem}
+.paper .pipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;font-family:Inter,system-ui,sans-serif}
+.paper .pipe div{background:#111827;color:#e5e7eb;border-radius:10px;padding:.9rem;font-size:.85rem}
+.paper .pipe b{color:#5eead4;display:block;margin-bottom:.3rem}
+.paper .note{font-family:Inter,system-ui,sans-serif;font-size:.85rem;color:#6b7280}
+.paper input,.paper select,.paper button{font-family:Inter,system-ui,sans-serif}
+.paper input,.paper select{background:#fff;color:#111827;border:1px solid #c9c2b2}
+.paper button{background:#111827;color:#fff}
+.paper .empty,.paper .status{background:#fff;color:#374151;border-color:#c9c2b2}
+.paper details{background:#fff;border-color:#d8d2c4}
+.paper summary{color:#111827;font-family:Inter,system-ui,sans-serif}
+.paper .job{color:#374151;border-top:1px solid #e5e0d3;font-family:Inter,system-ui,sans-serif;font-size:.9rem}
+.paper .job b{color:#111827}
+.paper .modelgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:.85rem;font-family:Inter,system-ui,sans-serif;margin:1rem 0}
+.paper .modelcard{background:#fff;border:1px solid #d8d2c4;border-top:4px solid #0f766e;border-radius:10px;padding:1rem;color:#1f2937;box-shadow:0 4px 14px rgba(31,41,55,.06)}
+.paper .modelcard h4{margin:.1rem 0 .35rem;font-size:1rem;color:#111827}.paper .modelcard .role{color:#5b6472;font-size:.88rem;min-height:2.5em}
+.paper .vote{display:flex;justify-content:space-between;align-items:center;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:.55rem .7rem;margin:.65rem 0;color:#065f46}.paper .vote b{font-size:1.08rem}
+.paper .prob{margin:.42rem 0;font-size:.86rem}.paper .probhead{display:flex;justify-content:space-between;color:#374151;margin-bottom:.18rem}
+.paper .track{height:.55rem;background:#e5e7eb;border-radius:999px;overflow:hidden}.paper .fill{height:100%;border-radius:999px}
+.paper .decision{background:#111827;color:#f9fafb;border-radius:12px;padding:1.1rem 1.2rem;font-family:Inter,system-ui,sans-serif;margin:1rem 0}.paper .decision .big{font-size:1.45rem;font-weight:800;color:#fff}
+.paper .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7rem;font-family:Inter,system-ui,sans-serif;margin:.9rem 0}.paper .summary div{background:#fff;border:1px solid #d8d2c4;border-radius:10px;padding:.8rem}.paper .summary b{display:block;color:#111827;font-size:1.05rem}.paper .summary span{color:#6b7280;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em}
+.paper .stage{font-weight:750;color:#111827;white-space:nowrap}.paper .gate{color:#065f46;font-weight:650}
+</style>
+<div class=venue>TwinEarth · IISER Bhopal · Tree Gaussian Splatting Programme</div>
+<h2>Does Near-Infrared Rescue 3D Reconstruction in the Dark?</h2>
+<p class=authors>Abhinav Gupta · SplatAgent</p>
+<p class=affil>Low-light RGB / NIR / RGB+NIR theory test · Point-cloud evaluation only · No image brightening</p>
+<div class=links>
+<a href="#lowlightDemo">Interactive Analysis</a>
+<a href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/advanced_lowlight_colab.ipynb">Colab Pipeline</a>
+<a href="https://github.com/abhistorm/splat-agent-twinearth">Code</a>
+<a href="/docs">API</a>
 </div>
-<h3 style="color:#e8eef4"> Archive Experiment: Ten Models Evaluated (Synthetic Test, 1,200 Samples)</h3>
-<div style="overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:.9rem">
-<tr style="color:#e8eef4;text-align:left"><th>Model</th><th>What work it does</th><th>Accuracy</th><th>F1</th><th>AUC</th></tr>
-<tr><td>01 Logistic Regression</td><td>Weighted sum of all capture features, one straight decision line</td><td>80.17%</td><td>84.92%</td><td>0.867</td></tr>
-<tr><td>02 Ridge Classifier</td><td>Same linear work with shrinkage, steadier on noisy features</td><td>80.00%</td><td>84.85%</td><td>0.861</td></tr>
-<tr><td>03 Gaussian Naive Bayes</td><td>Each feature as independent evidence, multiplies likelihoods</td><td>78.58%</td><td>82.79%</td><td>0.852</td></tr>
-<tr><td>04 kNN (k=21)</td><td>21 most similar past captures, copies their outcome rate</td><td>79.50%</td><td>84.39%</td><td>0.856</td></tr>
-<tr><td>05 Decision Tree</td><td>Yes/no questions in order: light? halogen? texture? blur?</td><td>78.75%</td><td>83.75%</td><td>0.839</td></tr>
-<tr><td>06 Random Forest (60 trees)</td><td>60 trees vote together, each sees a random feature subset</td><td>80.25%</td><td>84.86%</td><td>0.861</td></tr>
-<tr><td>07 Gradient Boosting</td><td>Small trees one by one, each fixes the last tree's errors</td><td>79.33%</td><td>84.12%</td><td>0.860</td></tr>
-<tr><td>08 MLP Neural Net (32 hidden)</td><td>32 hidden neurons learn curved feature combinations</td><td>78.58%</td><td>83.60%</td><td>0.857</td></tr>
-<tr><td>09 RBF Kernel Ridge</td><td>Compares input with 700 anchor captures in kernel space</td><td>79.58%</td><td>84.44%</td><td>0.865</td></tr>
-<tr><td>10 KMeans Regime Classifier</td><td>Assigns capture to one of 24 regimes, uses its success rate</td><td>68.75%</td><td>80.38%</td><td>0.844</td></tr>
-<tr><td><b>MULTIMODEL Stacking</b></td><td><b>All 10 models combined</b></td><td><b>79.83%</b></td><td><b>84.59%</b></td><td><b>0.869</b></td></tr>
-<tr><td><b>MULTIMODEL Soft Vote</b></td><td><b>All 10 models combined</b></td><td><b>80.00%</b></td><td><b>84.58%</b></td><td><b>0.869</b></td></tr>
-</table></div>
-<p>Random Forest accuracy is highest; the multimodel AUC 0.869 is best, so route ranking
-is most reliable with the ensemble. The ensemble does not beat every model on every metric —
-that is stated honestly.</p>
-<div class=grid>
-<div class=card><h3>10-model accuracy chart (synthetic)</h3><img src="/results/lowlight/image1_10_models_accuracy.png" alt="10 models accuracy synthetic"></div>
-<div class=card><h3>Multimodel + live LLM architecture</h3><img src="/results/lowlight/image4_multimodel_llm_architecture.png" alt="Multimodel LLM architecture"></div>
-<div class=card><h3>Synthetic route success</h3><img src="/results/lowlight/image3_synthetic_route_success.png" alt="Synthetic route success">
-<p>Theory still to test on a real capture.</p></div>
-<div class=card><h3>Honest advance level</h3><img src="/results/lowlight/image5_honest_advance_level.png" alt="Honest advance level">
-<p>Advanced prototype architecture, not yet experimental proof.</p></div>
-<div class=card><h3>F1 vs log loss (synthetic)</h3><img src="/results/lowlight/image2_f1_vs_logloss.png" alt="F1 vs log loss synthetic"></div>
+
+<h3>Abstract</h3>
+<div class=abstract>
+<p>We test a single, falsifiable hypothesis: in low light, near-infrared (NIR) imagery preserves
+camera-pose estimation and dense point-cloud generation better than RGB, because NIR retains
+signal where visible light collapses. Following the programme direction, captures are used
+<b>exactly as captured — no brightening, no enhancement pre-processing</b> — and success is judged
+only on <b>point-cloud generation</b>: pose recovery, dense points, Chamfer distance, RMSE,
+precision, recall and F-score. Rendering metrics are not reported, because a pretty render can
+hide broken geometry.</p>
+<div class=finding><b>Key finding so far (Tree GS experiments, Chirayu Sakarkar):</b>
+darkness breaks 3D reconstruction mainly by breaking <b>camera-position estimation</b> first.
+In real dark RGB (LOM, 5 scenes), COLMAP could not recover poses at all in 2 of 5 scenes.
+And in simulated darkness, NIR alone failed <i>earlier</i> than RGB — at 1/30 light, NIR placed
+~30% of photos against 100% for RGB. NIR is not a magic rescue; whether it helps depends on
+the light source. That negative result is the most valuable result on this page.</div>
 </div>
-<p><a class=dl href="/results/lowlight/REPORT_10_MODELS_MULTIMODEL.md" download> Ten-Model Report</a>
-<a class=dl href="/results/lowlight/results.csv" download> results.csv</a></p></details>
-<p style="font-weight:800;color:#e8eef4"> Interactive workflow: input capture, converted imagery and 3D output, then ten-model decision.</p>
-</section>
-<section class=card id=lowlightDemo><h3> Interactive Low-Light Analysis</h3>
-<p style="font-weight:700;color:#e8eef4">No result is preloaded. Select an image or a map location to run the ten models on that input only.</p>
-<p>Upload any image (measured as captured, no brightening) or use the place selected on
-the map above. All 10 models show their vote and confidence for RGB / NIR / RGB+NIR,
-then the multimodel decides. Probabilities are demo inference from image statistics;
-point-cloud numbers are <b>estimates only</b>. Map selection is an estimate — no satellite
-data connected yet. Accuracies are synthetic.</p>
-<details open style="border:1px solid #2dd4bf;border-radius:.5rem;padding:.7rem"><summary style="cursor:pointer;font-weight:800;color:#e8eef4"> Advanced Modelling Framework</summary>
-<p><b>1. NIR-first geometry:</b> In low light, RGB is noisy while NIR retains higher signal-to-noise ratio. Camera poses are therefore estimated from NIR first, with RGB colour mapped onto the shared geometry, following the NIRGB-GS formulation.</p>
-<p><b>2. Shared geometry, modality-specific appearance:</b> Gaussian position and covariance are shared across modalities; colour and opacity remain modality-specific, with NIR guiding geometric density.</p>
-<p><b>3. Retinex decomposition:</b> The image is decomposed into reflectance and illumination. Both components are reported separately, without any brightening claim.</p>
-<p><b>4. Learned matching:</b> When SIFT matching fails in darkness, SuperPoint with LightGlue provides the learned front end while COLMAP performs mapping. Commands are included in the export package.</p>
-<p><b>5. NDVI vegetation mask:</b> Vegetation is segmented for spectral point-cloud analysis. A measured NIR pair is required for a physical NDVI; otherwise the output is explicitly labelled as a proxy.</p>
-<p style="color:var(--mut)">Sources: <a href="https://advanced.onlinelibrary.wiley.com/doi/10.1002/aisy.202501258">NIRGB-GS</a> · <a href="https://arxiv.org/html/2603.05330v1">Dark3R</a> · <a href="https://github.com/3DOM-FBK/deep-image-matching">deep-image-matching</a> · <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7218876/">multispectral point cloud</a></p></details>
-<p><b>Step 1. Input Capture</b></p>
-<label> RGB image (required)<br><input type=file id=llFile accept="image/*" onchange="window.llRunImage&&llRunImage()"></label>
-<label> Measured NIR image (optional paired capture, same scene)<br><input type=file id=llNirFile accept="image/*" onchange="window.llRunImage&&llRunImage()"></label>
-<p style="color:var(--mut)">With RGB alone, the NIR channel is a labelled simulation. With a measured RGB and NIR pair, fusion and the NDVI-style index are computed from measured data. Matched viewpoint and resolution are recommended.</p>
-<div id=llStatus style="font-weight:700;color:#e8eef4"> Awaiting input. No model has been executed.</div>
-<div id=llPreview><p style="border:1px dashed #2dd4bf;border-radius:.5rem;padding:1rem;color:var(--mut)"> The selected image will appear here. No image has been selected.</p></div>
-<p style="color:var(--mut)">On selection, all ten models execute in the browser and each model output is reported below.</p>
-<label>Light <select id=llLight><option value=halogen>Halogen</option>
+
+<h3>1 &nbsp; Evidence: Real Experiments (Tree GS)</h3>
+<table>
+<tr><th>Experiment</th><th>Setup</th><th>Result</th><th>Interpretation</th></tr>
+<tr><td>Dark RGB, real capture</td><td>LOM dataset, 5 scenes, dense COLMAP vs normal light</td><td>Plant F = 1.00 · Bike F = 0.82 · Toy figure F = 0.88 · Chairs &amp; sofa: no 3D, poses not recovered</td><td>Pose estimation fails before dense reconstruction does</td></tr>
+<tr><td>Dark RGB, known poses</td><td>Correct camera positions supplied</td><td>Bike &amp; sofa still lose 20–40% of surface</td><td>Dense stage also degrades, scene-dependent</td></tr>
+<tr><td>RGB vs NIR vs RGB+NIR</td><td>MMS simulated darkness, sparse SfM</td><td>At 1/30 light: NIR ~30% photos placed, RGB 100%, RGB+NIR ≈ RGB</td><td>NIR did not help in this test; passive NIR is weak in true dark</td></tr>
+<tr><td>Dense, normal light</td><td>Plant, RGB vs NIR rebuild</td><td>NIR F ≈ 0.99 · RGB F = 0.994</td><td>NIR geometry is nearly as good as RGB when light exists</td></tr>
+<tr><td>Plain 3DGS, dark photos</td><td>5 LOM scenes, unseen views</td><td>5–12 dB loss; shrub −7.5 dB; poses unrecoverable in 2 scenes</td><td>Vanilla 3DGS inherits the SfM failure</td></tr>
+<tr><td>NIR signal quality</td><td>DVD dark RGB+NIR pairs, 10 scenes</td><td>NIR cleaner, higher SNR on 10/10 scenes</td><td>But DVD likely used an NIR lamp; our MAPIR camera is passive — not proof for our setup</td></tr>
+</table>
+<p class=figcap>Table 1. Real experimental evidence from the Tree GS programme. Pre-registered prediction
+“darkness damages 3D” held on 3 of 5 scenes. Limits: simulated darkness in the MMS test, one run
+per setting, reference 3D derived from RGB.</p>
+
+<h3>2 &nbsp; Why Light Source Decides Everything</h3>
+<p>LED light contains almost no near-infrared. Halogen and sunlight contain a great deal.
+A passive NIR camera under LED therefore sees nearly nothing, while under halogen it can see
+structure the RGB sensor has lost to noise. Any RGB-vs-NIR claim that does not state the light
+source, light level and whether NIR illumination was active or passive is not interpretable.
+Our protocol therefore crosses <b>3 routes (RGB, NIR, RGB+NIR) × 2–3 light levels × halogen and LED</b>,
+on the same plant, with identical COLMAP settings.</p>
+
+<h3>3 &nbsp; Method</h3>
+<table>
+<tr><th>Stage</th><th>Input</th><th>Process</th><th>Output</th><th>Quality gate</th></tr>
+<tr><td class=stage>1. Capture</td><td>Overlapping RGB + measured NIR views; light source and level logged</td><td>Same plant and viewpoints for RGB, NIR and RGB+NIR; no brightening</td><td>Paired multi-view dataset</td><td class=gate>Sharp, overlapping, exposure recorded</td></tr>
+<tr><td class=stage>2. Feature matching</td><td>RGB, NIR or fusion images</td><td>SIFT first; SuperPoint + LightGlue when dark RGB matching fails</td><td>Verified feature correspondences</td><td class=gate>Enough inlier matches per image pair</td></tr>
+<tr><td class=stage>3. COLMAP SfM</td><td>Correspondences</td><td>Incremental mapping and bundle adjustment; NIR-first poses where RGB is noisy</td><td>Camera poses, intrinsics, sparse point cloud</td><td class=gate>Registered images and reprojection error reported</td></tr>
+<tr><td class=stage>4. Dense MVS</td><td>Poses + images</td><td>COLMAP patch-match stereo and fusion</td><td>Dense point cloud</td><td class=gate>Dense points, completeness, Chamfer / RMSE / F-score</td></tr>
+<tr><td class=stage>5. 3DGS initialisation</td><td>Sparse COLMAP points</td><td>Gaussian centres and covariance from SfM geometry; geometry shared across RGB/NIR</td><td>Initial Gaussian model</td><td class=gate>Valid COLMAP model; no single-image pose claim</td></tr>
+<tr><td class=stage>6. 3DGS training</td><td>Multi-view images + poses</td><td>Official Gaussian Splatting on GPU; RGB appearance, modality-specific colour/opacity</td><td>Trained Gaussian Splatting model</td><td class=gate>Geometry checked from point cloud, not render alone</td></tr>
+<tr><td class=stage>7. Evaluation</td><td>Reference normal-light reconstruction</td><td>Compare pose recovery and dense geometry per route and light condition</td><td>RGB vs NIR vs RGB+NIR result table</td><td class=gate>Point-cloud metrics only; no rendering metrics</td></tr>
+<tr><td class=stage>8. Export</td><td>Trained model + metrics</td><td>Package PLY/model, COLMAP data, commands and report</td><td>Reproducible TwinEarth deliverable</td><td class=gate>Files open and metrics trace to the same run</td></tr>
+</table>
+<p class=figcap>Table 2. TwinEarth Gaussian Splatting and COLMAP pipeline, stage by stage. Architecture follows the NIRGB-GS formulation;
+the route decision and point-cloud-only evaluation are specific to this programme.</p>
+
+<h3>4 &nbsp; Relation to Prior Work</h3>
+<table>
+<tr><th>Work</th><th>Core idea</th><th>What we adopt</th><th>What we do not claim</th></tr>
+<tr><td><a href="https://advanced.onlinelibrary.wiley.com/doi/10.1002/aisy.202501258">NIRGB-GS</a></td><td>NIR high-SNR imagery guides geometry; RGB recovers colour; NIR-first COLMAP</td><td>Shared geometry, separate appearance, NIR-first poses</td><td>Their enhancement results; we do not brighten</td></tr>
+<tr><td><a href="https://cvpr.thecvf.com/virtual/2025/poster/33987">Luminance-GS</a> (CVPR 2025)</td><td>Per-view colour matrix + view-adaptive curve inside 3DGS</td><td>Lesson: per-image pre-enhancement breaks multi-view consistency</td><td>Rendering-metric gains (PSNR/SSIM) are out of scope here</td></tr>
+<tr><td>LLGS / DarkGS</td><td>Absorptance attribute / camera-light modelling for dark scenes</td><td>Physical light modelling matters more than post-processing</td><td>Raw-image calibration pipeline; not yet implemented</td></tr>
+<tr><td>3D Gaussian Splatting</td><td>SfM sparse points initialise explicit Gaussians</td><td>Official training code via Colab</td><td>Single-image “3D” is a relief preview, not reconstruction</td></tr>
+</table>
+
+<h3>5 &nbsp; Route-Decision Models (Synthetic Benchmark)</h3>
+<p>Ten models predict, from measured capture statistics, which route will preserve reconstruction.
+On a synthetic benchmark (1,200 samples) Random Forest accuracy is 80.25% and the multimodel
+ensemble AUC is 0.869, the best route ranking. <b>These numbers are synthetic.</b> They validate the
+decision architecture, not the NIR hypothesis. The ensemble does not beat every model on every
+metric, and that is reported rather than hidden.</p>
+<p class=note>Full table and charts: <a href="/results/lowlight/REPORT_10_MODELS_MULTIMODEL.md">ten-model report</a> ·
+<a href="/results/lowlight/results.csv">results.csv</a></p>
+
+<h3 id=lowlightDemo>6 &nbsp; Interactive Analysis</h3>
+<p>Upload a capture. It is measured as captured, converted to RGB / NIR / fusion / Retinex /
+NDVI / point-cloud outputs, and all ten route models execute on that input. With RGB alone the
+NIR channel is a labelled simulation; upload a measured NIR pair for physical fusion and NDVI.
+Point-cloud figures from a single image are estimates — measured values require multi-view
+COLMAP via the Colab pipeline.</p>
+<label>RGB image<br><input type=file id=llFile accept="image/*" onchange="window.llRunImage&&llRunImage()"></label>
+<label>Measured NIR image (optional, same scene)<br><input type=file id=llNirFile accept="image/*" onchange="window.llRunImage&&llRunImage()"></label>
+<div id=llStatus class=status>Awaiting input. No model has been executed.</div>
+<div id=llPreview><p class=empty>No image selected.</p></div>
+<label>Light source <select id=llLight><option value=halogen>Halogen</option>
 <option value=sunlight>Sunlight / daylight</option><option value=led>LED</option></select></label>
-<button type=button id=llRunBtn onclick="window.llRunImage&&llRunImage()" style="font-weight:700"> Run 10 models on image</button>
-<button type=button id=llSampleBtn onclick="window.llRunSample&&llRunSample()" style="font-weight:700"> Load Synthetic Sample</button>
-<button type=button id=llMapBtn onclick="window.llRunMap&&llRunMap()" style="font-weight:700"> Run on map selection</button>
-<p><b>Step 2 — Converted images + 3D</b> · <b>Step 3 — 10 models</b></p><div id=llConverted><p style="border:1px dashed #2dd4bf;border-radius:.5rem;padding:1rem"> <b>Converted output is empty.</b> Select an image to generate RGB, NIR or NIR-proxy, fusion, texture, Retinex, NDVI, point-cloud and 3D outputs.</p></div>
-<div id=llResult><p style="border:1px dashed #2dd4bf;border-radius:.5rem;padding:1rem"> <b>Result is empty.</b> Select an image or run the map input to view processing and all ten model outputs.</p></div>
-<details style="margin-top:1rem"><summary style="cursor:pointer;font-weight:700;color:#e8eef4"> Archive: Sample Results (29 December 2026), Separate from Live Analysis</summary>
-<h3 style="color:#e8eef4">Archived Sample Results</h3>
-<div class=grid>
-<div class=card><h3>Low-light halogen plant: RGB+NIR 86.2%</h3><img src="/results/lowlight/sample2_lowlight_halogen_plant.png" alt="Low light halogen result"></div>
-<div class=card><h3>Daylight plant: RGB 77.9%</h3><img src="/results/lowlight/sample1_daylight_plant.png" alt="Daylight result"></div>
-<div class=card><h3>Dark LED plant: RGB only 31.3%</h3><img src="/results/lowlight/sample3_dark_led_plant.png" alt="Dark LED result">
-<p>LED has almost no NIR, so the NIR route correctly loses — a useful negative result.</p></div>
-<div class=card><h3>Map selection, Bhopal sunlight: RGB 93.8%</h3><img src="/results/lowlight/map_selection_bhopal.png" alt="Map selection result"></div>
-</div>
-</details>
-<section class=card id=colabGeneration><div class=eyebrow>Advanced Generation</div><h2>Colab GPU Pipeline: NIR-First COLMAP and 3D Gaussian Splatting</h2>
-<p>For production-quality generation, run the advanced notebook on a Colab GPU. It accepts a ZIP containing paired <b>rgb/</b> and <b>nir/</b> overlapping views, estimates camera poses from NIR first, optionally uses SuperPoint and LightGlue learned matching, trains official 3D Gaussian Splatting, computes point-cloud metrics, and exports a downloadable model package. A single image cannot produce camera poses; a multi-view capture set is required.</p>
-<div class=pipeline>
-<div><b>1. Capture Package</b><p>Upload overlapping RGB and measured NIR views with matched filenames.</p></div>
-<div><b>2. NIR-First SfM</b><p>COLMAP poses from NIR, shared geometry, RGB appearance mapped afterwards.</p></div>
-<div><b>3. Learned Matching</b><p>SuperPoint and LightGlue fallback when classical matching fails in darkness.</p></div>
-<div><b>4. 3DGS Training</b><p>Official Gaussian Splatting on Colab T4 or higher GPU.</p></div>
-<div><b>5. Evaluation</b><p>Pose recovery, dense points, Chamfer, RMSE, precision, recall and F-score.</p></div>
-<div><b>6. Export</b><p>PLY point cloud, trained model, metrics JSON and reproducibility log.</p></div>
-</div>
-<p><a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/advanced_lowlight_colab.ipynb" target=_blank rel=noopener>Open Advanced Colab Notebook</a>
-<a class=dl href="/results/lowlight/advanced_lowlight_colab.ipynb" download>Download Notebook (.ipynb)</a>
-<a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/run_official_3dgs_colab.ipynb" target=_blank rel=noopener>Open Verified 3DGS Notebook</a></p>
-<p>Notebook status: generation workflow prepared and syntax-validated. Experimental claims require a measured multi-view RGB and NIR capture; synthetic accuracies remain labelled as synthetic.</p></section>
-<h3>LLM Orchestrator</h3>
-<p>Ask the orchestrator about the low-light decision. It explains and plans the next
-capture; it cannot invent numbers. Source is shown honestly with every answer.</p>
-<input id=llQ placeholder="e.g. Why did RGB+NIR win in halogen light?" size=44>
-<button type=button id=llAskBtn onclick="window.llAsk&&llAsk()">Ask LLM orchestrator</button>
-<div id=llAnswer></div>
+<button type=button id=llRunBtn onclick="window.llRunImage&&llRunImage()">Run Analysis</button>
+<button type=button id=llSampleBtn onclick="window.llRunSample&&llRunSample()">Synthetic Sample</button>
+<button type=button id=llMapBtn onclick="window.llRunMap&&llRunMap()">Map Selection</button>
+<h4 style="font-family:Inter,system-ui,sans-serif;color:#111827;margin:1.2rem 0 .4rem">Live 3D Studio Viewer</h4>
+<p class=note>Orbit, zoom and pan the model live, in Splat or Points mode. The scene below is the
+<b>example IISER Bhopal terrain model</b>; upload a photo above and your generated model replaces it
+here immediately. A single photo produces a <b>2.5D relief preview</b>, not a reconstruction:
+true COLMAP poses and Gaussian Splatting training require overlapping multi-view capture through
+the Colab pipeline.</p>
+<iframe id=llViewer src="/web/viewer.html?embed=1" title="SplatAgent live 3D studio viewer"
+style="width:100%;height:min(620px,78vh);border:1px solid #c9c2b2;border-radius:14px;background:#070d16"
+loading="lazy" allowfullscreen></iframe>
+<p><a class=dl href="/web/viewer.html" target=_blank>Open Full-Screen 3D Studio</a></p>
+<div id=llConverted><p class=empty>Converted output will appear here.</p></div>
+<div id=llResult><p class=empty>Model outputs will appear here.</p></div>
+
+<h4 style="font-family:Inter,system-ui,sans-serif;color:#111827;margin:1.4rem 0 .4rem">Multi-View Capture Builder — Real COLMAP / 3DGS Input</h4>
+<p><b>What is real and what is not.</b> A single photo gives a labelled 2.5D relief preview only.
+True camera poses, dense point cloud and Gaussian Splatting need <b>many overlapping views of the
+same plant</b>. Select the full RGB set and the matching measured NIR set below (same viewpoint,
+same filename stem, for example <code>view01_rgb.jpg</code> + <code>view01_nir.jpg</code>).
+The builder validates pairing, then downloads a Colab-ready ZIP with <code>rgb/</code>, <code>nir/</code>,
+a manifest and capture log. No brightening is applied. If NIR files are absent, the package is
+labelled RGB-only and no NIR claim is made; the single-image NIR proxy is never packaged as measured NIR.</p>
+<label>Multi-view RGB images (minimum 8, recommended 30–80 overlapping views)<br>
+<input type=file id=llMultiRgb accept="image/*" multiple onchange="window.llMultiValidate&&llMultiValidate()"></label>
+<label>Matching measured NIR images (same stems, same viewpoints)<br>
+<input type=file id=llMultiNir accept="image/*" multiple onchange="window.llMultiValidate&&llMultiValidate()"></label>
+<label>Light level <select id=llLevel><option value="normal">Normal light</option>
+<option value="low">Low light</option><option value="dark">Dark</option></select></label>
+<div id=llMultiStatus class=status>No multi-view set selected yet.</div>
+<button type=button onclick="window.llMultiZip&&llMultiZip()">Validate &amp; Download Colab-Ready ZIP</button>
+<a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/advanced_lowlight_colab.ipynb">Open COLMAP / 3DGS Colab</a>
+<p class=note>Capture protocol: keep the plant still, move the camera in small steps with 60–80%
+overlap between neighbouring views, lock exposure where possible, record light source and level,
+and repeat the identical viewpoints for RGB and NIR. Halogen and sunlight contain NIR; LED has
+almost none, so an LED run is the negative control.</p>
+
+<h3>7 &nbsp; Limitations and Next Experiment</h3>
+<p><b>Limitations.</b> No measured RGB+NIR plant capture has been run through COLMAP yet, so the
+central hypothesis remains untested on our own hardware. Route-model accuracies are synthetic.
+Single-image outputs are previews and estimates, not reconstruction. NIR proxy is simulated
+when no measured pair is supplied.</p>
+<p><b>Next experiment (pre-registered).</b> One plant, RGB + NIR pairs at two to three light levels
+under halogen and LED, identical COLMAP settings per route, point-cloud metrics against the
+normal-light reference. Prediction: NIR helps under halogen, not under LED. No architecture
+change until this theory test is clear.</p>
+
+<h3>8 &nbsp; Reproducibility</h3>
+<p>Colab GPU pipeline: paired <b>rgb/</b> and <b>nir/</b> multi-view ZIP → NIR-first COLMAP poses →
+optional SuperPoint + LightGlue matching → official 3DGS training → point-cloud metrics →
+model package export.</p>
+<p><a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/advanced_lowlight_colab.ipynb">Open Colab Notebook</a>
+<a class=dl href="/results/lowlight/advanced_lowlight_colab.ipynb" download>Download Notebook</a>
+<a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/run_official_3dgs_colab.ipynb">Verified 3DGS Notebook</a></p>
+<details><summary>Ask the orchestrator</summary>
+<p class=note>Explains the route decision and plans the next capture. It cannot invent numbers; source is shown with every answer.</p>
+<input id=llQ placeholder="Why would NIR fail under LED?" size=44>
+<button type=button id=llAskBtn onclick="window.llAsk&&llAsk()">Ask</button>
+<div id=llAnswer></div></details>
 </section>
 <p style='color:var(--mut);font-size:.85rem'>SplatAgent v1.0 · Built by Abhinav Gupta, M.Tech Data Science &amp; AI, IIT Patna · <a href="https://github.com/abhistorm/splat-agent-twinearth">GitHub</a> · Data: Esri World Imagery, AWS Terrain Tiles, © OpenStreetMap contributors</p></main>
 <script>
@@ -716,25 +807,26 @@ async function llRender(f,source){ const myToken=llToken; const started=new Date
   const best=probs.indexOf(Math.max(...probs));votes[best]++;
   rows.push({m,probs,best});});
  const best=soft.indexOf(Math.max(...soft)),p=soft[best];
- const bar=(v,c)=>'<div style="background:#0a1118;border-radius:.3rem;height:.7rem"><div style="width:'+Math.round(v*100)+'%;height:100%;border-radius:.3rem;background:'+c+'"></div></div>';
+ const pct=v=>(v*100).toFixed(1)+'%';
+ const probRow=(label,v,color)=>'<div class=prob><div class=probhead><span>'+label+'</span><b>'+pct(v)+'</b></div><div class=track><div class=fill style="width:'+Math.round(v*100)+'%;background:'+color+'"></div></div></div>';
  const out=document.getElementById('llResult'),status=document.getElementById('llStatus');
- const rowHtml=x=>'<div class=job><b>'+escLL(x.m[0])+'</b> (archive synthetic accuracy '+x.m[1]+'%) — '+escLL(x.m[2])+'<br>Vote: <b>'+LL_ROUTES[x.best]+'</b> '+(x.probs[x.best]*100).toFixed(1)+'% · RGB '+(x.probs[0]*100).toFixed(1)+'% NIR '+(x.probs[1]*100).toFixed(1)+'% RGB+NIR '+(x.probs[2]*100).toFixed(1)+'%'+bar(x.probs[x.best],'#2dd4bf')+'</div>';
- out.innerHTML='<p> <b>Live Run Started</b> '+started.toLocaleTimeString()+' · Input: '+escLL(source)+'</p>'
-  +'<p>Measured from this input only: brightness '+(f.brightness*255).toFixed(1)+'/255 · dark pixels '+(f.dark*100).toFixed(1)+'% · texture '+f.texture.toFixed(3)+' · blur proxy '+f.blur.toFixed(3)+' · light: '+escLL(document.getElementById('llLight').value)+' · no brightening</p>'
-  +'<p id=llProgress> Executing models 1 to 10…</p><div id=llRows></div>';
- // Render ALL 10 model outputs together so none are cut off or missed
- // while scrolling on a phone. Count is shown big and clear.
- document.getElementById('llRows').innerHTML=
-  '<p style="font-size:1.15rem;font-weight:800;color:#e8eef4"> Ten of ten model outputs</p>'
-  +rows.map((x,i)=>rowHtml(x).replace('<b>','<b>Model '+(i+1)+'/10 · ')).join('')
-  +'<p style="font-weight:800;color:#e8eef4"> All ten models completed: 01 to 10.</p>';
+ const rowHtml=(x,i)=>'<article class=modelcard><h4>Model '+(i+1)+' of 10 · '+escLL(x.m[0].replace(/^[0-9]+ /,''))+'</h4>'
+  +'<div class=role>'+escLL(x.m[2])+'</div>'
+  +'<div class=vote><span>Model vote</span><b>'+LL_ROUTES[x.best]+' · '+pct(x.probs[x.best])+'</b></div>'
+  +probRow('RGB route',x.probs[0],'#2563eb')+probRow('NIR route',x.probs[1],'#059669')+probRow('RGB+NIR route',x.probs[2],'#7c3aed')
+  +'<p class=note>Synthetic benchmark accuracy: '+x.m[1]+'% · Output computed from the current input.</p></article>';
  if(myToken!==llToken)return;
- const pr=document.getElementById('llProgress'); if(pr)pr.innerHTML=' All ten models complete. Computing multimodel decision.…';
-  if(myToken!==llToken)return;
- out.insertAdjacentHTML('beforeend','<p> <b>Multimodel Decision (current input): '+LL_ROUTES[best]+' — '+(p*100).toFixed(1)+'%</b> · votes RGB '+votes[0]+'/10, NIR '+votes[1]+'/10, RGB+NIR '+votes[2]+'/10 · run time '+started.toLocaleTimeString()+'</p>'
-  +'<p>Point-cloud <b>estimate only</b> (not measured): pose recovery ~'+llClip(p*112-6,2,99).toFixed(1)+'% · dense points ~'+Math.round(20000+p*90000).toLocaleString()+'–'+Math.round(40000+p*160000).toLocaleString()+' · F-score ~'+llClip(.35+.62*p,0,.99).toFixed(3)+' · Chamfer ~'+(.09-.07*p).toFixed(4)+' m. Real numbers need COLMAP on a real capture. No rendering metrics.</p>'
-  +'<p style="color:var(--mut)">Accuracies: archive synthetic experiment. Probabilities: live demo inference from the measured statistics, no brightening.</p>');
- if(status)status.textContent=' Live run complete: '+source;
+ out.innerHTML='<div class=decision><div>Ensemble decision from current input</div><div class=big>'+LL_ROUTES[best]+' · '+pct(p)+'</div>'
+  +'<div>Votes: RGB '+votes[0]+'/10 · NIR '+votes[1]+'/10 · RGB+NIR '+votes[2]+'/10 · Run time '+started.toLocaleTimeString()+'</div></div>'
+  +'<div class=summary><div><span>Brightness</span><b>'+(f.brightness*255).toFixed(1)+' / 255</b></div>'
+  +'<div><span>Dark pixels</span><b>'+(f.dark*100).toFixed(1)+'%</b></div><div><span>Texture</span><b>'+f.texture.toFixed(3)+'</b></div>'
+  +'<div><span>Blur proxy</span><b>'+f.blur.toFixed(3)+'</b></div><div><span>Light source</span><b>'+escLL(document.getElementById('llLight').value)+'</b></div></div>'
+  +'<p><b>Input:</b> '+escLL(source)+' · measured as captured, no brightening. Point-cloud figures from one image are estimates; measured COLMAP values require multi-view capture.</p>'
+  +'<h3 style="color:#111827">Ten model outputs (10 of 10)</h3><div class=modelgrid>'+rows.map(rowHtml).join('')+'</div>'
+  +'<p style="font-weight:750;color:#065f46">All ten models completed: 01 · 02 · 03 · 04 · 05 · 06 · 07 · 08 · 09 · 10.</p>';
+ // Map selections also show the same ten clear cards directly under the map.
+ if(source.startsWith('map selection')){const mm=document.getElementById('mapModelResult');if(mm)mm.innerHTML=out.innerHTML;}
+ if(status)status.textContent=' Analysis complete: '+source;
  window.llContext={lowlight_route:LL_ROUTES[best],confidence_pct:+(p*100).toFixed(1),source:source,light:document.getElementById('llLight').value};}
 
 function llMakeCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
@@ -769,17 +861,18 @@ async function llConvert(c,source,file,token,nirCanvas){
   const sx=70+(x/w)*430+(y/h)*150,sy=390-(y/h)*210-z*150;
   px.fillStyle='rgb('+src.data[i*4]+','+src.data[i*4+1]+','+src.data[i*4+2]+')';
   px.fillRect(sx,sy,2.4,2.4);
-  points.push((x/w*10).toFixed(4)+' '+(y/h*10).toFixed(4)+' '+(z*2).toFixed(4)+' '+src.data[i*4]+' '+src.data[i*4+1]+' '+src.data[i*4+2]);}
+  points.push((x/w*10).toFixed(4)+' '+(z*2.2).toFixed(4)+' '+(y/h*10).toFixed(4)+' '+src.data[i*4]+' '+src.data[i*4+1]+' '+src.data[i*4+2]);}
  px.fillStyle='#e8eef4';px.font='bold 20px system-ui';px.fillText('Point cloud relief preview',24,34);
  px.font='14px system-ui';px.fillText(points.length.toLocaleString()+' points · brightness height proxy · drag model in 3D viewer',24,58);
  const ply='ply\\nformat ascii 1.0\\ncomment SplatAgent lowlight converted point cloud, brightness height proxy\\nelement vertex '+points.length+'\\nproperty float x\\nproperty float y\\nproperty float z\\nproperty uchar red\\nproperty uchar green\\nproperty uchar blue\\nend_header\\n'+points.join('\\n');
  const plyUrl=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
  try{localStorage.setItem('uploadedPly',ply);}catch(_){}
+ try{const vf=document.getElementById('llViewer');if(vf&&vf.contentWindow)vf.contentWindow.postMessage({type:'splatagent-ply',ply:ply,label:'Your photo — single-image relief preview (not COLMAP reconstruction)'},'*');setTimeout(()=>{try{const vf2=document.getElementById('llViewer');if(vf2&&vf2.contentWindow&&!window.__llServerPushed)vf2.contentWindow.postMessage({type:'splatagent-ply',ply:ply,label:'Your photo — single-image relief preview (not COLMAP reconstruction)'},'*');}catch(_){}},2500);}catch(_){}
  let ndviMean=0; for(let i=0;i<w*h;i++){const r=src.data[i*4];const nv=nirCanvas?(.299*nirCanvas._data[i*4]+.587*nirCanvas._data[i*4+1]+.114*nirCanvas._data[i*4+2]):llClip(gray[i]*.55+src.data[i*4+1]*.75-r*.18,0,255); ndviMean+=(nv-r)/Math.max(1,nv+r);} ndviMean/=(w*h);
  window.llColmap={rgb:rgb,nir:nir,fusion:fusion,edge:edge,refl:refl,illum:illum,veg:veg,ply:ply,source:source,ndvi:ndviMean,realNir:!!nirCanvas,snrDb:snrDb,vegPct:vegPct};
  const card=(title,canvas,name,note)=>'<div class=card><h3>'+title+'</h3><img src="'+canvas.toDataURL('image/png')+'" alt="'+title+'"><p>'+note+'</p><a class=dl href="'+canvas.toDataURL('image/png')+'" download="'+name+'"> Download PNG</a></div>';
  if(token!==undefined&&token!==llToken)return;
- box.innerHTML='<h3 style="color:#e8eef4"> Converted Output: Current Input</h3>'
+ box.innerHTML='<h3 style="color:#111827">Converted outputs from current input</h3>'
   +'<p>Source: '+escLL(source)+' · No brightening. '+(nirCanvas?'<b>Real RGB+NIR pair</b> measured.':'The NIR image is a <b>simulated NIR proxy</b> derived from RGB; it is not a measured NIR capture.')+'</p>'
   +'<div class=grid>'
   +card('1. RGB converted image',rgb,'splatagent-rgb.png','Original colours, resized converted PNG.')
@@ -803,6 +896,7 @@ async function llConvert(c,source,file,token,nirCanvas){
    const bytes=Uint8Array.from(atob(j.ply_gzip_b64),ch=>ch.charCodeAt(0));
    const serverPly=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
    try{localStorage.setItem('uploadedPly',serverPly);}catch(_){}
+   try{const vf=document.getElementById('llViewer');if(vf&&vf.contentWindow)vf.contentWindow.postMessage({type:'splatagent-ply',ply:serverPly,label:'Server model from your photo — single-image relief preview'},'*');window.__llServerPushed=true;}catch(_){}
    const serverUrl=URL.createObjectURL(new Blob([serverPly],{type:'model/ply'}));
    document.getElementById('llServerModel').innerHTML='<div class=card><h3>9. Server 3D model ready</h3><img src="'+j.preview_url+'" alt="Server 3D model preview"><p>'+j.points.toLocaleString()+' points · '+escLL(j.model_type)+'</p><p>'+escLL(j.ai_summary)+'</p><a class=dl href="/web/viewer.html?uploaded=1" target=_blank> Open interactive 3D</a> <a class=dl href="'+serverUrl+'" download="splatagent-photo-3d-model.ply"> Download 3D Model (.ply)</a></div>';
   }catch(err){const el=document.getElementById('llServerModel');if(el)el.innerHTML='<p> Server-side 3D model generation failed: '+escLL(err.message)+' The browser point cloud above remains available.</p>';}
@@ -866,12 +960,13 @@ function llRunSample(){
   document.getElementById('llPreview').innerHTML='<p><b>Sample input:</b> synthetic dark plant generated in-browser; not a measured capture</p><img src="'+c.toDataURL()+'" alt="Synthetic dark plant sample" style="max-width:320px">';
   llStatsFromCanvas(c,'synthetic dark plant sample (not a real capture)');
  }catch(err){out.innerHTML='<p> Sample run failed: '+escLL(err.message)+'</p>';}}
-function llRunMap(){
- llToken++; document.getElementById('llResult').innerHTML='<p> Map input received. Executing models.…</p>'; document.getElementById('llPreview').innerHTML='<p> Map selection input</p>';const st=document.getElementById('llStatus');if(st)st.textContent='Executing map selection';
+function llRunMap(mapLat,mapLon,mapName,scrollToResult){
+ llToken++; document.getElementById('llResult').innerHTML='<p> Map input received. Executing all ten models.…</p>'; document.getElementById('llPreview').innerHTML='<p> Map selection input</p>';const st=document.getElementById('llStatus');if(st)st.textContent='Executing map selection: all ten models';
+ const mm=document.getElementById('mapModelResult');if(mm)mm.innerHTML='<p><span class=spin></span> Map place selected. Executing all ten models (10 of 10)…</p>';
  const latEl=document.getElementById('lat'),lonEl=document.getElementById('lon'),nameEl=document.getElementById('name');
- const lat=latEl&&latEl.value?parseFloat(latEl.value):23.2886;
- const lon=lonEl&&lonEl.value?parseFloat(lonEl.value):77.2757;
- const name=nameEl&&nameEl.value?nameEl.value:'IISER Bhopal';
+ const lat=typeof mapLat==='number'&&isFinite(mapLat)?mapLat:(latEl&&latEl.value?parseFloat(latEl.value):23.2886);
+ const lon=typeof mapLon==='number'&&isFinite(mapLon)?mapLon:(lonEl&&lonEl.value?parseFloat(lonEl.value):77.2757);
+ const name=mapName||(nameEl&&nameEl.value?nameEl.value:'IISER Bhopal');
  let seed=0;const s=lat.toFixed(4)+','+lon.toFixed(4);
  for(const ch of s)seed=(seed*31+ch.charCodeAt(0))>>>0;
  const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
@@ -883,7 +978,7 @@ function llRunMap(){
  x.fillStyle='#fff';x.font='bold 24px system-ui';x.fillText(name,24,40);x.font='16px system-ui';x.fillText(lat.toFixed(5)+', '+lon.toFixed(5)+' · map estimate preview',24,66);
  document.getElementById('llPreview').innerHTML='<p><b>Map input:</b> '+escLL(name)+' ('+lat.toFixed(5)+', '+lon.toFixed(5)+')</p><img src="'+c.toDataURL()+'" alt="Map selection preview" style="max-width:640px">';
  llStatsFromCanvas(c,'map selection '+name+' ('+lat.toFixed(5)+', '+lon.toFixed(5)+') ESTIMATE, no satellite data yet');
- document.getElementById('llResult').scrollIntoView({behavior:'smooth',block:'nearest'});}
+ if(scrollToResult!==false)document.getElementById('llResult').scrollIntoView({behavior:'smooth',block:'nearest'});}
 async function llAsk(){
  const q=document.getElementById('llQ').value.trim();if(!q)return;
  const ans=document.getElementById('llAnswer');
@@ -902,6 +997,57 @@ async function llColmapZip(){const d=window.llColmap;if(!d){alert('Run an image 
  zip.file('point_cloud.ply',d.ply); if(d.refl){zip.file('retinex_reflectance.png',await blob(d.refl));zip.file('retinex_illumination.png',await blob(d.illum));zip.file('ndvi_vegetation_mask.png',await blob(d.veg));}
  zip.file('README_COLMAP.txt','SplatAgent COLMAP-ready export\\nSource: '+d.source+'\\nReal NIR pair: '+d.realNir+'\\nNDVI-style index: '+d.ndvi.toFixed(3)+'\\nNo brightening. Synthetic accuracies are not results.\\n\\nIMPORTANT: COLMAP needs many overlapping photos of the same scene. One image cannot give camera poses. Add a full capture set into rgb/ (and matching nir/ with same filenames), then run:\\n\\nADVANCED NIR-FIRST ROUTE (NIRGB-GS style): estimate poses from NIR, share geometry, map RGB colour afterwards.\\ncolmap feature_extractor --database_path database_nir.db --image_path nir\\ncolmap exhaustive_matcher --database_path database_nir.db\\nmkdir sparse_nir\\ncolmap mapper --database_path database_nir.db --image_path nir --output_path sparse_nir\\n\\nLEARNED MATCHING (when SIFT fails in darkness): SuperPoint + LightGlue via hloc / deep-image-matching, then COLMAP mapping.\\npython -m deep_image_matching --dir . --pipeline superpoint+lightglue\\n\\nRGB ROUTE:\\ncolmap feature_extractor --database_path database.db --image_path rgb\\ncolmap exhaustive_matcher --database_path database.db\\nmkdir sparse\\ncolmap mapper --database_path database.db --image_path rgb --output_path sparse\\ncolmap image_undistorter --image_path rgb --input_path sparse/0 --output_path dense\\ncolmap patch_match_stereo --workspace_path dense\\ncolmap stereo_fusion --workspace_path dense --output_path dense/fused.ply\\n\\nReport only point-cloud metrics: pose recovery, dense points, Chamfer, RMSE, precision, recall, F-score. No rendering metrics.\\n');
  const b=await zip.generateAsync({type:'blob'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='splatagent-colmap-ready.zip';a.click();}
+function llStem(name){return name.toLowerCase().replace(/\.[^.]+$/,'').replace(/(_|-)(rgb|nir|vis|ir)$/,'').replace(/^(rgb|nir|vis|ir)(_|-)/,'');}
+function llMultiSets(){
+ const rgb=[...document.getElementById('llMultiRgb').files];
+ const nir=[...document.getElementById('llMultiNir').files];
+ const mapOf=files=>{const m=new Map(),dup=[];files.forEach(f=>{const s=llStem(f.name);if(m.has(s))dup.push(f.name);else m.set(s,f);});return{m,dup};};
+ const R=mapOf(rgb),N=mapOf(nir);
+ const paired=[...R.m.keys()].filter(s=>N.m.has(s)).sort();
+ const rgbOnly=[...R.m.keys()].filter(s=>!N.m.has(s)).sort();
+ const nirOnly=[...N.m.keys()].filter(s=>!R.m.has(s)).sort();
+ return{rgb,nir,R,N,paired,rgbOnly,nirOnly,dup:[...R.dup,...N.dup]};}
+function llMultiValidate(){
+ const s=llMultiSets(),el=document.getElementById('llMultiStatus');
+ const mb=files=>(files.reduce((a,f)=>a+f.size,0)/1048576).toFixed(1);
+ let verdict;
+ if(!s.rgb.length)verdict='Select the multi-view RGB set first.';
+ else if(s.rgb.length<8)verdict='Too few views for COLMAP: '+s.rgb.length+' RGB selected, minimum 8, recommended 30-80 overlapping views.';
+ else if(s.nir.length&&s.paired.length<8)verdict='Pairing insufficient: only '+s.paired.length+' matched RGB+NIR stems. Rename so each NIR file shares the RGB stem (view01_rgb / view01_nir).';
+ else if(s.nir.length)verdict='Ready: '+s.paired.length+' measured RGB+NIR pairs validated for NIR-first COLMAP in Colab.';
+ else verdict='Ready as RGB-only: '+s.rgb.length+' views. No measured NIR, so no NIR claim; capture the NIR set for the theory test.';
+ el.innerHTML='<b>'+escLL(verdict)+'</b><br>RGB: '+s.rgb.length+' files ('+mb(s.rgb)+' MB) · Measured NIR: '
+  +s.nir.length+' files ('+mb(s.nir)+' MB) · Matched pairs: '+s.paired.length
+  +(s.rgbOnly.length?'<br>RGB without NIR match: '+escLL(s.rgbOnly.slice(0,12).join(', ')):'')
+  +(s.nirOnly.length?'<br>NIR without RGB match: '+escLL(s.nirOnly.slice(0,12).join(', ')):'')
+  +(s.dup.length?'<br>Duplicate stems ignored: '+escLL(s.dup.join(', ')):'');
+ return s;}
+async function llMultiZip(){
+ const s=llMultiValidate();
+ if(s.rgb.length<8){alert('Select at least 8 overlapping RGB views (30-80 recommended).');return;}
+ if(s.nir.length&&s.paired.length<8){alert('Only '+s.paired.length+' RGB+NIR pairs match by filename stem. Fix names first (view01_rgb.jpg + view01_nir.jpg).');return;}
+ const zip=new JSZip(),light=document.getElementById('llLight').value,level=document.getElementById('llLevel').value;
+ const ext=f=>(f.name.match(/\.[^.]+$/)||['.jpg'])[0].toLowerCase();
+ const rows=[['view','rgb_file','nir_file','light_source','light_level','brightening','nir_type']];
+ const usePairs=s.nir.length?s.paired:[...s.R.m.keys()].sort();
+ usePairs.forEach((stem,i)=>{
+  const id='view_'+String(i+1).padStart(4,'0'),rf=s.R.m.get(stem),nf=s.N.m.get(stem);
+  zip.file('rgb/'+id+ext(rf),rf);
+  if(nf)zip.file('nir/'+id+ext(nf),nf);
+  rows.push([id,rf.name,nf?nf.name:'',light,level,'none',nf?'measured':'none_rgb_only']);});
+ const manifest={created:new Date().toISOString(),views:usePairs.length,measured_nir_pairs:s.nir.length?usePairs.length:0,
+  light_source:light,light_level:level,brightening:'none',route:s.nir.length?'NIR-first COLMAP poses, RGB colour on shared geometry':'RGB-only COLMAP',
+  labels:{single_image_output:'2.5D relief preview, not reconstruction',synthetic_accuracy:'architecture validation only, not a result',
+  nir_proxy:'simulated from RGB, never packaged as measured NIR'},
+  report_only:['pose recovery','dense points','Chamfer','RMSE','precision','recall','F-score'],do_not_report:['rendering metrics']};
+ zip.file('manifest.json',JSON.stringify(manifest,null,2));
+ zip.file('capture_log.csv',rows.map(r=>r.join(',')).join('\\n'));
+ zip.file('README_COLMAP_3DGS.txt','SplatAgent multi-view capture package\\nViews: '+usePairs.length+'\\nMeasured NIR pairs: '+manifest.measured_nir_pairs+'\\nLight: '+light+' / '+level+'\\nNo brightening.\\n\\nNEXT STEP: open the Colab notebook and upload this ZIP:\\nhttps://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/advanced_lowlight_colab.ipynb\\n\\nPipeline: NIR-first COLMAP poses (measured NIR set) -> dense MVS -> official 3D Gaussian Splatting -> point-cloud metrics only.\\nIf SIFT matching fails in darkness, use the SuperPoint + LightGlue fallback cell.\\nReport pose recovery, dense points, Chamfer, RMSE, precision, recall, F-score vs the normal-light reference. No rendering metrics.\\n');
+ const blob=await zip.generateAsync({type:'blob'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+ a.download='splatagent-multiview-'+(s.nir.length?'rgb-nir':'rgb-only')+'-'+usePairs.length+'views.zip';a.click();
+ document.getElementById('llMultiStatus').innerHTML+='<br><b>ZIP downloaded.</b> Upload it in the Colab notebook to run COLMAP and 3DGS.';}
+window.llMultiValidate=llMultiValidate;window.llMultiZip=llMultiZip;
 window.llColmapZip=llColmapZip;window.llRunImage=llRunImage;window.llRunSample=llRunSample;
 window.llRunMap=llRunMap;window.llAsk=llAsk;
 (function(){
@@ -948,7 +1094,10 @@ function select(lat,lon,name){
  if(marker)marker.setLatLng([lat,lon]); drawBox();
  $('selected').innerHTML=' Selected: <b>'+esc(sel.name)+'</b> ('+
   lat.toFixed(5)+', '+lon.toFixed(5)+')';
- $('name').value=sel.name; $('lat').value=lat.toFixed(5); $('lon').value=lon.toFixed(5);}
+ $('name').value=sel.name; $('lat').value=lat.toFixed(5); $('lon').value=lon.toFixed(5);
+ // Every map selection (click, search, Try preset) runs all ten models and
+ // shows their ten clear cards in the panel directly under the map.
+ if(window.llRunMap)window.llRunMap(lat,lon,sel.name,false);}
 $('areaZoom').onchange=drawBox; drawBox();
 async function searchPlace(){
  const q=$('placeSearch').value.trim(); if(!q)return;
