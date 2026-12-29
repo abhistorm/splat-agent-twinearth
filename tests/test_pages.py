@@ -56,6 +56,21 @@ class TestHomePages(unittest.TestCase):
                        "Grounding DINO", "BiRefNet", "COLMAP"):
             self.assertIn(marker, r.text)
 
+    def test_10_models_show_photo_converted_and_3d(self):
+        # Regression: Run All 10 Models gave text votes only, no photo,
+        # no converted image, no 3D. Models page was table only.
+        for path in ("/home/ai-models/", "/home/models/"):
+            r = self.client.get(path)
+            self.assertEqual(r.status_code, 200, path)
+            for marker in ("Your Photo", "NIR Proxy (simulated)",
+                           "RGB+NIR Fusion", "routes3d",
+                           "Generating 3D model from your photo",
+                           "All 10 models completed (10 of 10)",
+                           "id=studioFile", "id=studioViewer"):
+                self.assertIn(marker, r.text, path)
+        r = self.client.get("/home/models/")
+        self.assertIn("main>#aiModels,main>#lowlight", r.text)
+
 
 if __name__ == "__main__":
     unittest.main()

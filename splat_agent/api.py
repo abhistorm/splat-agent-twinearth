@@ -2046,9 +2046,22 @@ async function runRoutes(f){
  var c=document.createElement('canvas');c.width=w;c.height=h;
  var x=c.getContext('2d');x.drawImage(li.img,0,0,w,h);
  var d=x.getImageData(0,0,w,h).data, n=w*h, sum=0, dark=0, tex=0, prev=null;
- for(var i=0;i<n;i++){var lum=(0.2126*d[i*4]+0.7152*d[i*4+1]+0.0722*d[i*4+2])/255;
+ // Converted outputs from the SAME photo: NIR proxy + RGB+NIR fusion.
+ var nirC=document.createElement('canvas');nirC.width=w;nirC.height=h;
+ var fusC=document.createElement('canvas');fusC.width=w;fusC.height=h;
+ var nx=nirC.getContext('2d'), fx=fusC.getContext('2d');
+ var nd=nx.createImageData(w,h), fd=fx.createImageData(w,h);
+ for(var i=0;i<n;i++){var r0=d[i*4],g0=d[i*4+1],b0=d[i*4+2];
+  var lum=(0.2126*r0+0.7152*g0+0.0722*b0)/255;
   sum+=lum; if(lum<0.16)dark++;
-  if(prev!==null)tex+=Math.abs(lum-prev); prev=lum;}
+  if(prev!==null)tex+=Math.abs(lum-prev); prev=lum;
+  var gray=0.299*r0+0.587*g0+0.114*b0;
+  var nirv=Math.max(0,Math.min(255,gray*0.55+g0*0.75-r0*0.18));
+  nd.data[i*4]=nirv*0.25;nd.data[i*4+1]=nirv;nd.data[i*4+2]=nirv*0.45;nd.data[i*4+3]=255;
+  fd.data[i*4]=Math.min(255,r0*0.55+nirv*0.45);
+  fd.data[i*4+1]=Math.min(255,g0*0.65+nirv*0.35);
+  fd.data[i*4+2]=Math.min(255,b0*0.75+nirv*0.15);fd.data[i*4+3]=255;}
+ nx.putImageData(nd,0,0); fx.putImageData(fd,0,0);
  var feat={brightness:sum/n,dark:dark/n,texture:Math.min(1,tex/n*8),blur:0.2};
  var hal=['halogen','sunlight'].includes(document.getElementById('studioLight').value)?1:0;
  var isDark=feat.brightness<0.16?1:0, soft=[0,0,0], votes=[0,0,0], rows='';
@@ -2056,14 +2069,42 @@ async function runRoutes(f){
   for(var r=0;r<3;r++){var z=llLogit(feat,r,hal)*st[0]+st[1]+st[2]*feat.texture-st[3]*feat.blur+(r>0?st[4]*isDark*hal:0);
    probs.push(llSig(z));soft[r]+=probs[r]/10;}
   var best=probs.indexOf(Math.max.apply(null,probs));votes[best]++;
-  rows+='<p><b>'+(i+1)+'/10 '+escLL(m[0].replace(/^[0-9]+ /,''))+'</b> → '+LL_ROUTES[best]+' '+(probs[best]*100).toFixed(1)+'%</p>';});
+  rows+='<p><b>Model '+(i+1)+' of 10 · '+escLL(m[0].replace(/^[0-9]+ /,''))+'</b> → '+LL_ROUTES[best]+' '+(probs[best]*100).toFixed(1)+'%'
+   +'<br><span style="color:var(--mut)">RGB '+(probs[0]*100).toFixed(1)+'% · NIR '+(probs[1]*100).toFixed(1)+'% · RGB+NIR '+(probs[2]*100).toFixed(1)+'%</span></p>';});
  var best=soft.indexOf(Math.max.apply(null,soft));
  window.llContext={lowlight_route:LL_ROUTES[best],confidence_pct:+(soft[best]*100).toFixed(1),
   source:'AI Studio photo',light:document.getElementById('studioLight').value};
- out('routes').innerHTML='<p><b>Ensemble decision: '+LL_ROUTES[best]+' '+(soft[best]*100).toFixed(1)+'%</b>'
+ var imgStyle='style="max-width:100%;width:100%;border-radius:10px;display:block"';
+ out('routes').innerHTML='<div class=grid>'
+  +'<div class=card><h4>Your Photo</h4><img src="'+li.url+'" alt="Your photo" '+imgStyle+'></div>'
+  +'<div class=card><h4>NIR Proxy (simulated)</h4><img src="'+nirC.toDataURL('image/png')+'" alt="NIR proxy converted image" '+imgStyle+'></div>'
+  +'<div class=card><h4>RGB+NIR Fusion</h4><img src="'+fusC.toDataURL('image/png')+'" alt="RGB NIR fusion converted image" '+imgStyle+'></div></div>'
+  +'<p><b>Ensemble decision: '+LL_ROUTES[best]+' '+(soft[best]*100).toFixed(1)+'%</b>'
   +' · Votes RGB '+votes[0]+'/10, NIR '+votes[1]+'/10, RGB+NIR '+votes[2]+'/10</p>'
   +'<p>Brightness '+(feat.brightness*255).toFixed(1)+'/255 · Dark pixels '+(feat.dark*100).toFixed(1)+'% · Texture '+feat.texture.toFixed(3)+'</p>'
-  +rows+'<p>All ten models completed. Synthetic benchmark accuracies are in the table below.</p>';
+  +rows+'<p><b>All 10 models completed (10 of 10).</b> Synthetic benchmark accuracies are in the table below. NIR here is a labelled simulated proxy, not a measured NIR capture.</p>'
+  +'<div id=routes3d><p><span class=spin></span> Generating 3D model from your photo…</p></div>';
+ out('routes').scrollIntoView({behavior:'smooth',block:'nearest'});
+ // 3D model from the same photo, loaded in the viewer on this page.
+ try{
+  var small=await window.shrinkPhotoForUpload(f);
+  var form=new FormData();form.append('files',small);
+  var j=await window.fetchJsonSafe('/upload/model',{method:'POST',body:form});
+  var bytes=Uint8Array.from(atob(j.ply_gzip_b64),function(ch){return ch.charCodeAt(0);});
+  var ply=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  var plyUrl=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
+  document.getElementById('routes3d').innerHTML='<div class=grid>'
+   +'<div class=card><h4>Depth Map</h4><img src="'+j.depth_url+'" alt="Depth map" '+imgStyle+'></div>'
+   +'<div class=card><h4>3D Model Preview</h4><img src="'+j.preview_url+'" alt="3D model preview" '+imgStyle+'></div></div>'
+   +'<p><b>3D model ready: '+j.points.toLocaleString()+' splats.</b> '+escLL(j.model_type)
+   +' Loaded in the Live 3D Studio Viewer below, drag to orbit.</p>'
+   +'<a class=dl href="'+plyUrl+'" download="twinearth-10models-3d-model.ply">Download 3D Model PLY</a> '
+   +'<a class=dl href="/web/viewer.html?uploaded=1" target=_blank>Open Full-Screen 3D</a>';
+  pushViewer(ply,'3D model from your photo, 10 route models decision '+LL_ROUTES[best]);
+ }catch(e){
+  document.getElementById('routes3d').innerHTML='<p>3D model generation failed: '+escLL(e&&e.message?e.message:e)
+   +'. The 10 model votes and converted photos above are still valid. Press Run All 10 Models again.</p>';
+ }
 }
 async function runBg(f){
  busy('bg','Loading BiRefNet background removal (first time downloads the model, then cached)…');
@@ -2209,7 +2250,10 @@ PAGES = {
                   ["researchIntro", "lowlight"], None, False),
     "analysis": ("Try Low-Light Analysis", ["lowlight"], "lowlightDemo",
                  False),
-    "models": ("All 10 Route Models", ["lowlight"], "allModels", False),
+    # aiModels first: photo upload + Run All 10 Models + 3D viewer on the
+    # same page, then the research table. Table alone looked broken.
+    "models": ("All 10 Route Models", ["aiModels", "lowlight"], "aiStudio",
+               False),
     "colab": ("COLMAP / 3DGS Colab Pipeline", ["lowlight"],
               "colabGeneration", False),
     "ai-models": ("AI Models", ["aiModels"], None, False),
