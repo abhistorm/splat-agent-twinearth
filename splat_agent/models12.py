@@ -18,13 +18,14 @@ from PIL import Image, ImageDraw
 
 class Mesh:
     def __init__(self):
-        self.v, self.c, self.f = [], [], []
+        self.v, self.c, self.f, self.flat = [], [], [], []
 
-    def add(self, verts, faces, colour):
+    def add(self, verts, faces, colour, flat=False):
         base = len(self.v)
         self.v.extend(verts)
         self.c.extend([colour] * len(verts))
         self.f.extend([(a + base, b + base, c + base) for a, b, c in faces])
+        self.flat.extend([flat] * len(faces))
 
     def box(self, cx, cy, cz, sx, sy, sz, colour, rot=0.0):
         x, y, z = sx / 2, sy / 2, sz / 2
@@ -36,7 +37,7 @@ class Mesh:
         faces = [(0, 1, 2), (0, 2, 3), (4, 6, 5), (4, 7, 6), (0, 4, 5),
                  (0, 5, 1), (1, 5, 6), (1, 6, 2), (2, 6, 7), (2, 7, 3),
                  (3, 7, 4), (3, 4, 0)]
-        self.add(pts, faces, colour)
+        self.add(pts, faces, colour, flat=True)
 
     def cylinder(self, cx, cy, cz, r, h, colour, seg=14, r2=None, rot=0.0):
         r2 = r if r2 is None else r2
@@ -76,7 +77,7 @@ class Mesh:
     def ground(self, size, colour, z=0.0):
         s = size / 2
         self.add([(-s, -s, z), (s, -s, z), (s, s, z), (-s, s, z)],
-                 [(0, 1, 2), (0, 2, 3)], colour)
+                 [(0, 1, 2), (0, 2, 3)], colour, flat=True)
 
     def terrain(self, size, amp, colour, n=26, seed=3, snow=None):
         rng = np.random.default_rng(seed)
@@ -105,6 +106,7 @@ class Mesh:
         off = len(self.v)
         self.v.extend(pts); self.c.extend(cols)
         self.f.extend([(a + off, b + off, c + off) for a, b, c in faces])
+        self.flat.extend([False] * len(faces))
 
     def arrays(self):
         v = np.array(self.v, np.float32)
@@ -117,7 +119,29 @@ class Mesh:
             np.add.at(n, f[:, k], fn)
         ln = np.linalg.norm(n, axis=1, keepdims=True)
         n = (n / np.maximum(ln, 1e-9)).astype(np.float32)
-        return v, n, c, f
+        flat = np.array(getattr(self, "flat", []), bool)
+        if len(flat) != len(f) or not flat.any():
+            return v, n, c, f
+        # Crisp walls, smooth spheres: expand only flat faces (boxes,
+        # quads) to per-face normals, keep the rest shared and smooth.
+        keep = ~flat
+        v_list, n_list, c_list = [v], [n], [c]
+        f_list = [f[keep]]
+        base = len(v)
+        ff = f[flat]
+        fv = v[ff].reshape(-1, 3)
+        fc = c[ff].reshape(-1, 3)
+        ftri = fv.reshape(-1, 3, 3)
+        ffn = np.cross(ftri[:, 1] - ftri[:, 0], ftri[:, 2] - ftri[:, 0])
+        fln = np.linalg.norm(ffn, axis=1, keepdims=True)
+        ffn = (ffn / np.maximum(fln, 1e-9)).astype(np.float32)
+        v_list.append(fv)
+        n_list.append(np.repeat(ffn, 3, axis=0))
+        c_list.append(fc)
+        f_list.append(base + np.arange(len(fv), dtype=np.uint32)
+                      .reshape(-1, 3))
+        return (np.concatenate(v_list), np.concatenate(n_list),
+                np.concatenate(c_list), np.concatenate(f_list))
 
 
 def plant(mesh, leaf, stem, pot, scale=1.0, glow=None):
@@ -237,8 +261,13 @@ def build_models():
 
 def write_glb(mesh: Mesh, path: Path):
     v, n, c, f = mesh.arrays()
-    rgba = np.concatenate([c, np.ones((len(c), 1), np.float32)], axis=1)
-    blobs = [v.tobytes(), n.tobytes(), rgba.tobytes(), f.tobytes()]
+    # Compact encoding so a detailed model stays phone friendly:
+    # positions float32, normals int8 normalized, colours uint8.
+    n8 = np.clip(np.round(n * 127), -127, 127).astype(np.int8)
+    rgba = np.concatenate(
+        [(np.clip(c, 0, 1) * 255).astype(np.uint8),
+         np.full((len(c), 1), 255, np.uint8)], axis=1)
+    blobs = [v.tobytes(), n8.tobytes(), rgba.tobytes(), f.tobytes()]
     views, offset = [], 0
     for b in blobs:
         views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(b)})
@@ -253,9 +282,12 @@ def write_glb(mesh: Mesh, path: Path):
         "accessors": [
             {"bufferView": 0, "componentType": 5126, "count": len(v),
              "type": "VEC3", "min": v.min(0).tolist(), "max": v.max(0).tolist()},
-            {"bufferView": 1, "componentType": 5126, "count": len(n), "type": "VEC3"},
-            {"bufferView": 2, "componentType": 5126, "count": len(rgba), "type": "VEC4"},
-            {"bufferView": 3, "componentType": 5125, "count": f.size, "type": "SCALAR"}],
+            {"bufferView": 1, "componentType": 5120, "count": len(n),
+             "type": "VEC3", "normalized": True},
+            {"bufferView": 2, "componentType": 5121, "count": len(rgba),
+             "type": "VEC4", "normalized": True},
+            {"bufferView": 3, "componentType": 5125, "count": f.size,
+             "type": "SCALAR"}],
         "bufferViews": views,
         "buffers": [{"byteLength": offset}],
     }
@@ -273,16 +305,26 @@ def write_glb(mesh: Mesh, path: Path):
 
 def write_ply(mesh: Mesh, path: Path):
     v, n, c, f = mesh.arrays()
-    rgb = (np.clip(c, 0, 1) * 255).astype(int)
-    lines = ["ply", "format ascii 1.0", "comment TwinEarth.ai sample 3D model",
-             f"element vertex {len(v)}", "property float x", "property float y",
-             "property float z", "property uchar red", "property uchar green",
-             "property uchar blue", f"element face {len(f)}",
-             "property list uchar int vertex_indices", "end_header"]
-    lines += [f"{x:.4f} {y:.4f} {z:.4f} {r} {g} {b}"
-              for (x, y, z), (r, g, b) in zip(v, rgb)]
-    lines += [f"3 {a} {b} {c_}" for a, b, c_ in f]
-    path.write_text("\n".join(lines))
+    rgb = (np.clip(c, 0, 1) * 255).astype(np.uint8)
+    header = ("ply\nformat binary_little_endian 1.0\n"
+              "comment TwinEarth.ai advanced 3D model\n"
+              f"element vertex {len(v)}\n"
+              "property float x\nproperty float y\nproperty float z\n"
+              "property uchar red\nproperty uchar green\n"
+              "property uchar blue\n"
+              f"element face {len(f)}\n"
+              "property list uchar int vertex_indices\n"
+              "end_header\n").encode()
+    verts = np.empty(len(v), dtype=[("x", "<f4"), ("y", "<f4"),
+                                    ("z", "<f4"), ("r", "u1"),
+                                    ("g", "u1"), ("b", "u1")])
+    verts["x"], verts["y"], verts["z"] = v[:, 0], v[:, 1], v[:, 2]
+    verts["r"], verts["g"], verts["b"] = rgb[:, 0], rgb[:, 1], rgb[:, 2]
+    faces = np.empty(len(f), dtype=[("n", "u1"), ("a", "<i4"),
+                                    ("b", "<i4"), ("c", "<i4")])
+    faces["n"] = 3
+    faces["a"], faces["b"], faces["c"] = f[:, 0], f[:, 1], f[:, 2]
+    path.write_bytes(header + verts.tobytes() + faces.tobytes())
 
 
 def render_preview(mesh: Mesh, path: Path, size=640):

@@ -25,7 +25,7 @@ KNOWLEDGE_BASE = [
     {"tool": "Environment Agent", "does": "Rain to soil moisture to landslide to river flow to flood chain, parameter updates in order", "where": "/home/agent/"},
     {"tool": "Repair Agent", "does": "Finds footprint shift, photo and output errors, suggests correction, applies after approval, compares before and after", "where": "/home/agent/"},
     {"tool": "COLMAP + Gaussian Splatting", "does": "Camera poses and official 3DGS training on free Colab GPU", "where": "/home/colab/"},
-    {"tool": "Live 3D Builder", "does": "Builds a true 3D model on this website from your type and dimensions only. Nothing pre-made, nothing pre-filled", "where": "/home/agent/#liveBuilder"},
+    {"tool": "Advanced 3D Models", "does": "One tap or one line builds a detailed building, house, field crop, street, tree, plant, terrain or chair live. Realistic proportions chosen by the system, no dimensions asked, nothing pre-made", "where": "/home/agent/#liveBuilder"},
     {"tool": "Scenario Compare Agent", "does": "Two rain or parameter scenarios side by side with exact differences and verdict", "where": "/home/agent/"},
     {"tool": "Drone Survey Planner", "does": "Area to altitude, overlap, image count, flight lines, time and batteries", "where": "/home/agent/"},
     {"tool": "Capture Quality Agent", "does": "Scores a photo set for reconstruction and chooses COLMAP and training configuration", "where": "/home/agent/"},
@@ -389,61 +389,67 @@ def repair(text, known_shift=None):
 
 # --- Tool 7: live 3D builder (nothing pre-made) ----------------------------------------------
 def models12(text):
-    """Kept name for routing; now opens the live builder, no samples."""
+    """Kept name for routing; opens one-tap advanced models, no form."""
     return _reply("live_builder",
-                  "Nothing pre-made here. The Live 3D Builder is open below: "
-                  "choose what to build and give width, depth and height "
-                  "in metres. The model is generated on this website from "
-                  "your dimensions only, then you can rotate it and "
-                  "download GLB and PLY. You can also write it here, like: "
-                  "build building width 20 depth 15 height 30 floors 10.",
+                  "Tap any model below and I build it live: building, "
+                  "house, field crop, street, tree, plant, terrain or "
+                  "chair. I choose realistic proportions myself, so you "
+                  "fill nothing. Or just write it here, like: building "
+                  "banao, or make a field crop 3D.",
                   _plan("Understood: build a 3D model",
-                        "Opened the live builder, empty",
-                        "Waiting for your type and dimensions"),
+                        "Opened advanced one-tap models",
+                        "No dimensions will be asked"),
                   {"pre_made": False}, actions=["open_live_builder"],
-                  suggestions=["Import image and make 3D model"],
+                  suggestions=["Make a building 3D",
+                               "Make a field crop 3D",
+                               "Import image and make 3D model"],
                   confidence=100,
-                  limits=["Parametric model from your dimensions, not a "
-                          "measured scan. Photo or map place models the "
-                          "real object or place."])
+                  limits=["Detailed generated model, not a measured scan. "
+                          "Photo or map place models the real object "
+                          "or place."])
 
 
 def build3d_chat(text):
+    low = text.lower()
     kind = next((k for k in ("building", "house", "tree", "plant",
                              "terrain", "field", "street", "chair",
                              "cylinder", "sphere", "cone", "box")
-                 if re.search(r"\b" + k + r"\b", text.lower())), None)
-    spec = {"type": kind,
-            "width": _num(text, r"width[^0-9]*(\d+(?:\.\d+)?)"),
-            "depth": _num(text, r"depth[^0-9]*(\d+(?:\.\d+)?)"),
-            "height": _num(text, r"height[^0-9]*(\d+(?:\.\d+)?)"),
-            "floors": _num(text, r"(\d+(?:\.\d+)?)\s*(?:floors?|manzil)")}
-    missing = [k for k in ("type", "width", "depth", "height")
-               if not spec.get(k)]
-    if missing:
-        return _needs(
-            "live_builder",
-            "I will build it live from your description. Tell me: what "
-            "to build (building, house, tree, plant, terrain, field, "
-            "street, chair, box, cylinder, sphere or cone), width, "
-            "depth and height in metres. Floors and colour are optional.",
-            missing, data={"spec_so_far": {k: v for k, v in spec.items() if v}})
-    spec["floors"] = int(spec["floors"]) if spec["floors"] else None
+                 if re.search(r"\b" + k + r"\b", low)), None)
+    if kind is None and re.search(r"\b(fasal|khet|crop)\b", low):
+        kind = "field"
+    if kind is None and re.search(r"\b(ghar|makaan|makan)\b", low):
+        kind = "house"
+    if kind is None and re.search(r"\b(ped|pedh)\b", low):
+        kind = "tree"
+    if kind is None:
+        return models12(text)
+    # A size stated voluntarily is respected; missing size is never asked.
+    spec = {"type": kind}
+    for key in ("width", "depth", "height"):
+        value = _num(text, key + r"[^0-9]*(\d+(?:\.\d+)?)")
+        if value:
+            spec[key] = value
+    floors = _num(text, r"(?:floors?|manzil)[^0-9]*(\d+(?:\.\d+)?)",
+                  r"(\d+(?:\.\d+)?)\s*(?:floors?|manzil)")
+    if floors:
+        spec["floors"] = int(floors)
+    label = "field crop" if kind == "field" else kind
     return _reply("live_builder",
-                  f"Building your {kind} live now: width {spec['width']:g} m, "
-                  f"depth {spec['depth']:g} m, height {spec['height']:g} m"
-                  + (f", {spec['floors']} floors" if spec["floors"] else "")
-                  + ". It appears in the builder below, rotate it and "
-                    "download GLB or PLY.",
-                  _plan("Understood your description",
-                        "Generating the model on this website",
-                        "No pre-made geometry used"),
+                  f"Building your detailed {label} live now. I choose "
+                  "realistic proportions myself, you fill nothing. "
+                  "Rotate it below and download GLB or PLY.",
+                  _plan("Understood: " + label,
+                        "Chose realistic proportions myself",
+                        "Generating detailed geometry live"),
                   {"spec": spec, "pre_made": False},
                   actions=["run_live_builder"],
-                  suggestions=["Import image and make 3D model"],
+                  suggestions=["Make a house 3D",
+                               "Make a street 3D",
+                               "Import image and make 3D model"],
                   confidence=95,
-                  limits=["Parametric model from your dimensions, not a "
-                          "measured scan."])
+                  limits=["Detailed generated model, not a measured scan. "
+                          "Your photo or map place models the real "
+                          "object or place."])
 
 
 def llm_info(text):
@@ -689,8 +695,8 @@ ROUTES = [
     (r"drone|flight plan|survey plan|udaan", drone_plan),
     (r"capture quality|readiness|reconstruction.*ready|photos.*ready|check.*photos|quality check", capture_quality),
     (r"earthwork|cut and fill|excavat|mitti|truck load", earthwork),
+(r"(build|make|create|generate|banao|bana do|banao)\b.*\b(building|house|tree|plant|terrain|field|street|chair|box|cylinder|sphere|cone|fasal|khet|crop|ghar|ped)\b|\b(building|house|field|street|tree|plant|terrain|chair)\b.*\b(3d|model)\b|\b(building|house|field|street|tree|plant|terrain|chair|fasal|khet|ghar|ped)\b.*\b(banao|bana do)\b|width[^0-9]*\d+.*depth", build3d_chat),
     (r"ndvi|vegetation|crop health|fasal|plant health|ped.*health", vegetation_health),
-    (r"build\b.*\b(building|house|tree|plant|terrain|field|street|chair|box|cylinder|sphere|cone)\b|width[^0-9]*\d+.*depth", build3d_chat),
     (r"12\s*(?:sample|models)|twelve|sample.*model|models.*sample|build 3d|3d builder|make.*3d model from my", models12),
     (r"polygon|points|excel|sheet", points_polygon),
     (r"rain|baarish|barish|flood|landslide|nepal|simulation", rain_chain),

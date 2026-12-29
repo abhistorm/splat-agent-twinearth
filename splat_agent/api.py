@@ -381,7 +381,7 @@ class Build3DIn(BaseModel):
 
 @app.post("/agent/build3d")
 def agent_build3d(body: Build3DIn):
-    """Live builder: model generated now, only from the user's input."""
+    """Advanced builder: one tap, system chooses proportions itself."""
     try:
         return live_builder.build(body.model_dump())
     except (ValueError, TypeError) as exc:
@@ -760,7 +760,7 @@ needs a GPU server.</p>
 <button type=button data-mfilter=dark>Low-Light</button>
 <button type=button data-mfilter=planned>Planned GPU</button></div>
 <div class=grid id=modelCatGrid>
-<div class=card data-mcat="photo3d depth dark recon"><h3>Live 3D Builder<span class="badge live">Live</span></h3><p>Nothing pre-made. Give type, width, depth and height; the model is generated on this website from your input only, with GLB and PLY download.</p><a class=dl href="#agentChat">Open Live Builder</a></div>
+<div class=card data-mcat="photo3d depth dark recon"><h3>Advanced 3D Models<span class="badge live">Live</span></h3><p>One tap builds a detailed building, house, field crop, street, tree, plant, terrain or chair live. Realistic proportions are chosen by TwinEarth.ai itself, no dimensions to fill, GLB and PLY download.</p><a class=dl href="#agentChat">Open Advanced 3D</a></div>
 <div class=card data-mcat="photo3d depth"><h3>Depth Anything V2 Small<span class="badge live">Live</span></h3><p>Easy: one photo becomes a depth map and 3D preview in your browser.</p></div>
 <div class=card data-mcat="photo3d"><h3>Multi-Cue Depth 3D<span class="badge live">Live</span></h3><p>Easy: server builds an instant 3D splat model from one photo.</p></div>
 <div class=card data-mcat="vision"><h3>BiRefNet<span class="badge live">Live</span></h3><p>Easy: removes the background and gives a transparent cutout.</p></div>

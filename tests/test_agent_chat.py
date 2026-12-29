@@ -61,20 +61,39 @@ class TestAgentChat(unittest.TestCase):
         self.assertEqual(r.json()["count"], 12)
         page = client.get("/home/agent/")
         self.assertEqual(page.status_code, 200)
-        for marker in ("id=agentChat", "id=liveBuilder", "id=lbBuild",
+        for marker in ("id=agentChat", "id=liveBuilder", "id=lbGrid",
+                       "data-lbtype=building", "data-lbtype=field",
                        "id=agViewer", "Agentic AI Chat",
-                       "nothing pre-made"):
+                       "nothing pre-made",
+                       "No Dimensions To Fill"):
             self.assertIn(marker, page.text)
+        # Dimensions are never asked from the user.
+        for banned in ("id=lbWidth", "id=lbDepth", "id=lbHeight",
+                       "id=lbFloors", "Width (m)", "Floors (optional)"):
+            self.assertNotIn(banned, page.text)
         chat = client.post("/agent/chat",
                            json={"message": "building height"})
         self.assertEqual(chat.json()["intent"], "building_height")
         self.assertIn("needs_input", chat.json()["actions"])
 
-    def test_live_builder_generates_from_user_input_only(self):
+    def test_advanced_builder_one_tap_no_dimensions_asked(self):
         client = TestClient(app)
-        # Empty input is refused, never filled in.
+        # No type at all is refused; type alone builds advanced model.
         r = client.post("/agent/build3d", json={})
         self.assertEqual(r.status_code, 422)
+        for kind in ("building", "house", "field", "street", "tree",
+                     "plant", "terrain", "chair"):
+            r = client.post("/agent/build3d",
+                            json={"type": kind, "seed": 11})
+            self.assertEqual(r.status_code, 200, kind)
+            j = r.json()
+            self.assertEqual(j["detail_level"], "advanced", kind)
+            self.assertGreater(j["vertices"], 600, kind)
+            self.assertIn("chosen by TwinEarth.ai",
+                          j["dimensions_source"], kind)
+        # A size stated voluntarily is still respected.
+        r = client.post("/agent/build3d", json={"type": "field"})
+        self.assertGreater(r.json()["vertices"], 20000)
         r = client.post("/agent/build3d", json={
             "type": "building", "width": 20, "depth": 15,
             "height": 30, "floors": 10})
@@ -97,6 +116,14 @@ class TestAgentChat(unittest.TestCase):
         self.assertEqual(chat["data"]["spec"]["height"], 30.0)
         chat = agent_chat.chat("build 3d from my description")
         self.assertIn("open_live_builder", chat["actions"])
+        # One line, no dimensions: builds immediately, never asks.
+        for msg, kind in (("building banao", "building"),
+                          ("Make a field crop 3D", "field"),
+                          ("ghar banao", "house")):
+            chat = agent_chat.chat(msg)
+            self.assertIn("run_live_builder", chat["actions"], msg)
+            self.assertNotIn("needs_input", chat["actions"], msg)
+            self.assertEqual(chat["data"]["spec"]["type"], kind, msg)
 
     def test_no_pre_made_defaults_anywhere(self):
         for msg in ("points to polygon excel", "rain flood risk",
@@ -161,6 +188,10 @@ class TestAgentAdvanced(unittest.TestCase):
         page = client.get("/home/agent/")
         for marker in ("id=agMic", "id=agReport", "Advanced:"):
             self.assertIn(marker, page.text)
+        # Dimensions are never asked from the user.
+        for banned in ("id=lbWidth", "id=lbDepth", "id=lbHeight",
+                       "id=lbFloors", "Width (m)", "Floors (optional)"):
+            self.assertNotIn(banned, page.text)
         r = client.post("/agent/chat", json={
             "message": "double karo", "history": hist})
         self.assertEqual(r.json()["data"]["rain_mm"], 200.0)
