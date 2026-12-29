@@ -17,9 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class TestAgentChat(unittest.TestCase):
     def test_height_by_text(self):
+        # Nothing pre-made: without user input it asks, never invents.
         r = agent_chat.chat("What is the height of this building?")
         self.assertEqual(r["intent"], "building_height")
-        self.assertGreater(r["data"]["height_m"], 0)
+        self.assertIn("needs_input", r["actions"])
+        self.assertNotIn("height_m", r["data"])
         r = agent_chat.chat("12 floors building height")
         self.assertAlmostEqual(r["data"]["height_m"], 37.2, places=1)
 
@@ -45,8 +47,12 @@ class TestAgentChat(unittest.TestCase):
         self.assertEqual(agent_chat.chat("photo too dark")["intent"],
                          "parameter_update")
         r = agent_chat.chat("output galat hai fix karo")
+        self.assertIn("needs_input", r["actions"])
+        r = agent_chat.chat("output shifted 2.4 m east, fix karo")
         self.assertFalse(r["data"]["applied"])
-        self.assertTrue(agent_chat.chat("apply")["data"]["applied"])
+        hist = [{"intent": r["intent"], "data": r["data"]}]
+        self.assertTrue(agent_chat.chat("apply", history=hist)
+                        ["data"]["applied"])
 
     def test_models12_and_endpoints(self):
         client = TestClient(app)
@@ -55,12 +61,51 @@ class TestAgentChat(unittest.TestCase):
         self.assertEqual(r.json()["count"], 12)
         page = client.get("/home/agent/")
         self.assertEqual(page.status_code, 200)
-        for marker in ("id=agentChat", "id=models12Grid", "id=agViewer",
-                       "Agentic AI Chat"):
+        for marker in ("id=agentChat", "id=liveBuilder", "id=lbBuild",
+                       "id=agViewer", "Agentic AI Chat",
+                       "nothing pre-made"):
             self.assertIn(marker, page.text)
         chat = client.post("/agent/chat",
                            json={"message": "building height"})
         self.assertEqual(chat.json()["intent"], "building_height")
+        self.assertIn("needs_input", chat.json()["actions"])
+
+    def test_live_builder_generates_from_user_input_only(self):
+        client = TestClient(app)
+        # Empty input is refused, never filled in.
+        r = client.post("/agent/build3d", json={})
+        self.assertEqual(r.status_code, 422)
+        r = client.post("/agent/build3d", json={
+            "type": "building", "width": 20, "depth": 15,
+            "height": 30, "floors": 10})
+        self.assertEqual(r.status_code, 200)
+        j = r.json()
+        self.assertTrue(j["generated_live"])
+        self.assertFalse(j["pre_made"])
+        self.assertEqual(j["input"]["width_m"], 20)
+        self.assertGreater(j["vertices"], 50)
+        import base64
+        glb = base64.b64decode(j["glb_b64"])
+        self.assertEqual(struct.unpack("<I", glb[:4])[0], 0x46546C67)
+        # Different user dimensions give a different model.
+        r2 = client.post("/agent/build3d", json={
+            "type": "tree", "width": 6, "depth": 6, "height": 9})
+        self.assertNotEqual(r2.json()["glb_b64"], j["glb_b64"])
+        chat = agent_chat.chat(
+            "build building width 20 depth 15 height 30 floors 10")
+        self.assertIn("run_live_builder", chat["actions"])
+        self.assertEqual(chat["data"]["spec"]["height"], 30.0)
+        chat = agent_chat.chat("build 3d from my description")
+        self.assertIn("open_live_builder", chat["actions"])
+
+    def test_no_pre_made_defaults_anywhere(self):
+        for msg in ("points to polygon excel", "rain flood risk",
+                    "compare rain scenarios", "drone survey plan",
+                    "check capture quality", "earthwork volume",
+                    "vegetation health"):
+            r = agent_chat.chat(msg)
+            self.assertIn("needs_input", r["actions"], msg)
+            self.assertFalse(r["data"]["pre_made"], msg)
 
     def test_12_glb_files_are_real_geometry(self):
         manifest = json.loads(

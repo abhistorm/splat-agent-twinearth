@@ -20,7 +20,8 @@ from fastapi.responses import (FileResponse, HTMLResponse,
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import (agent_chat, ai_agent, cost, flightplan, geo, planner, predict,
+from . import (agent_chat, ai_agent, cost, flightplan, geo, live_builder,
+               planner, predict,
                photo3d, qa, realworld, sfm, sharing, troubleshooter,
                upload_agent)
 from .store import JobStore
@@ -361,6 +362,25 @@ def agent_chat_endpoint(body: ChatIn):
 def agent_knowledge():
     return {"knowledge_base": agent_chat.KNOWLEDGE_BASE,
             "llm_options": agent_chat.LLM_OPTIONS}
+
+
+class Build3DIn(BaseModel):
+    type: str | None = None
+    width: float | None = None
+    depth: float | None = None
+    height: float | None = None
+    floors: int | None = None
+    color: str | None = None
+    seed: int | None = None
+
+
+@app.post("/agent/build3d")
+def agent_build3d(body: Build3DIn):
+    """Live builder: model generated now, only from the user's input."""
+    try:
+        return live_builder.build(body.model_dump())
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc))
 
 
 @app.get("/agent/models12")
@@ -737,7 +757,7 @@ needs a GPU server.</p>
 <button type=button data-mfilter=dark>Low-Light</button>
 <button type=button data-mfilter=planned>Planned GPU</button></div>
 <div class=grid id=modelCatGrid>
-<div class=card data-mcat="photo3d depth dark recon"><h3>Advanced Colab: 12 Samples<span class="badge colab">Colab</span></h3><p>12 ready sample scenes, har sample par 8 converted outputs, 10 route models, depth 3D PLY aur 30-view fusion. Run all, phir apni photo.</p><a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/twinearth_advanced_samples_colab.ipynb">Open Advanced Samples Colab</a></div>
+<div class=card data-mcat="photo3d depth dark recon"><h3>Live 3D Builder<span class="badge live">Live</span></h3><p>Nothing pre-made. Give type, width, depth and height; the model is generated on this website from your input only, with GLB and PLY download.</p><a class=dl href="#agentChat">Open Live Builder</a></div>
 <div class=card data-mcat="photo3d depth"><h3>Depth Anything V2 Small<span class="badge live">Live</span></h3><p>Easy: one photo becomes a depth map and 3D preview in your browser.</p></div>
 <div class=card data-mcat="photo3d"><h3>Multi-Cue Depth 3D<span class="badge live">Live</span></h3><p>Easy: server builds an instant 3D splat model from one photo.</p></div>
 <div class=card data-mcat="vision"><h3>BiRefNet<span class="badge live">Live</span></h3><p>Easy: removes the background and gives a transparent cutout.</p></div>
@@ -756,11 +776,10 @@ right here and show their output on this page. Colab models open the working
 GPU pipeline. Planned models say clearly why they cannot run yet — nothing
 is faked.</p>
 <label>Your photo<br><input type=file id=studioFile accept="image/*"></label>
-<button type=button class=secondary onclick="window.studioSample&&studioSample()">Use Sample Photo</button>
 <label>Light source <select id=studioLight><option value=halogen>Halogen</option>
 <option value=sunlight>Sunlight / daylight</option><option value=led>LED</option></select></label>
-<label>Find object (Grounding DINO prompt) <input id=studioPrompt value="plant, building, person" size=28></label>
-<div id=studioPreview><p class=empty>No photo chosen yet. Choose a photo or press Use Sample Photo.</p></div>
+<label>Find object (Grounding DINO prompt) <input id=studioPrompt placeholder="Write what to find, separated by commas" size=28></label>
+<div id=studioPreview><p class=empty>No photo chosen yet. Nothing runs until you choose your photo.</p></div>
 <button type=button onclick="window.runStudioAll&&runStudioAll()" style="font-weight:800">Run All Live Models</button>
 <div class=grid style="margin-top:1rem">
 <div class=card><h4>Depth Anything V2 Small <span class="badge live">Live</span></h4>
@@ -941,7 +960,7 @@ runs <b>all ten low-light route models</b> under the map. Then press
 <b>Build Twin</b> and the agent fetches real satellite imagery, real terrain
 (DEM) and real buildings to build that place's 2D orthomosaic + 3D model.</p>
 <div style="display:flex;flex-wrap:wrap;gap:.3rem;align-items:center">
-<input id=placeSearch placeholder="Search a place — e.g. TwinEarth, Taj Mahal…" size=34>
+<input id=placeSearch placeholder="Search your place by name" size=34>
 <button onclick=searchPlace()>Search</button>
 <label>Area <select id=areaZoom>
 <option value=16>Large (~1.7 km)</option>
@@ -950,16 +969,7 @@ runs <b>all ten low-light route models</b> under the map. Then press
 <option value=19>Tiny (~210 m, building level)</option></select></label>
 <button id=buildBtn onclick=buildTwin() style="font-weight:700"> Build 2D/3D Twin</button>
 </div>
-<p id=selected> Selected: <b>TwinEarth example site</b> (23.2886, 77.2757) — click the map to change it</p>
-<div style="display:flex;flex-wrap:wrap;gap:.3rem;margin:.4rem 0">
-<span style="color:var(--mut);font-size:.9rem">Try:</span>
-<button onclick="preset(27.1751,78.0421,'Taj Mahal')"> Taj Mahal</button>
-<button onclick="preset(48.8584,2.2945,'Eiffel Tower')"> Eiffel Tower</button>
-<button onclick="preset(40.6892,-74.0445,'Statue of Liberty')"> Statue of Liberty</button>
-<button onclick="preset(25.1972,55.2744,'Burj Khalifa')"> Burj Khalifa</button>
-<button onclick="preset(-33.8568,151.2153,'Sydney Opera House')"> Sydney</button>
-<button onclick="preset(35.6595,139.7005,'Shibuya Tokyo')"> Tokyo</button>
-</div>
+<p id=selected> No place selected yet. Click the map or search your place. Nothing is pre-selected.</p>
 <div id=map></div>
 <div id=mapModels>
 <h3>Ten Low-Light Route Models on the Map (10 of 10)</h3>
@@ -1022,14 +1032,14 @@ photos. The AI answers using the latest build/upload context.</p>
 <input id=chatInput placeholder="e.g. How do I capture photos for a good 3D model?" size=44>
 <button onclick=askAI()>Ask AI</button></details>
 <details open style="margin-top:.7rem"><summary>Create a Reconstruction Job — plan config, cost and quality</summary>
-<input id=name value="TwinEarth example site" size=24>
+<input id=name placeholder="Job name" size=24>
 <select id=scene><option>aerial</option><option>outdoor</option><option>indoor</option></select>
-<label>images <input id=images type=number value=240 style="width:6rem"></label>
-<label>MP <input id=mp type=number value=12 style="width:5rem"></label>
-<label>lat <input id=lat type=number step=any value=23.2869 style="width:8rem"></label>
-<label>lon <input id=lon type=number step=any value=77.2708 style="width:8rem"></label>
-<label>GPS m <input id=gps type=number step=any value=0.03 style="width:6rem"></label>
-<label><input id=rtk type=checkbox checked> RTK</label>
+<label>images <input id=images type=number placeholder="count" style="width:6rem"></label>
+<label>MP <input id=mp type=number placeholder="MP" style="width:5rem"></label>
+<label>lat <input id=lat type=number step=any placeholder="latitude" style="width:8rem"></label>
+<label>lon <input id=lon type=number step=any placeholder="longitude" style="width:8rem"></label>
+<label>GPS m <input id=gps type=number step=any placeholder="accuracy" style="width:6rem"></label>
+<label><input id=rtk type=checkbox> RTK</label>
 <button onclick=create()>Run agents</button>
 <div id=jobs></div><div id=out><p>Agent output will appear here.</p></div></details></section>
 <section id=examples><span class=seclabel>Example Outputs</span>
@@ -1207,7 +1217,6 @@ COLMAP via the Colab pipeline.</p>
 <label>Light source <select id=llLight><option value=halogen>Halogen</option>
 <option value=sunlight>Sunlight / daylight</option><option value=led>LED</option></select></label>
 <button type=button id=llRunBtn onclick="window.llRunImage&&llRunImage()">Run Analysis</button>
-<button type=button id=llSampleBtn onclick="window.llRunSample&&llRunSample()">Synthetic Sample</button>
 <button type=button id=llMapBtn onclick="window.llRunMap&&(window.__sel?llRunMap(window.__sel.lat,window.__sel.lon,window.__sel.name):llRunMap())">Map Selection</button>
 <h4 style="font-family:Inter,system-ui,sans-serif;color:#111827;margin:1.2rem 0 .4rem">Live 3D Studio Viewer</h4>
 <p class=note>Orbit, zoom and pan the model live, in Splat or Points mode. The scene below is the
@@ -1468,7 +1477,7 @@ let llToken=0,llObjectUrl=null;
 function llRunImage(){
  const input=document.getElementById('llFile'),file=input.files&&input.files[0];
  const out=document.getElementById('llResult'),status=document.getElementById('llStatus');
- if(!file){out.innerHTML='<p> Select an image, or run the synthetic sample or map input.</p>';return;}
+ if(!file){out.innerHTML='<p> Select an image, or select a place on the map.</p>';return;}
  const token=++llToken;
  if(llObjectUrl)URL.revokeObjectURL(llObjectUrl);
  llObjectUrl=URL.createObjectURL(file);
@@ -1515,9 +1524,17 @@ function llRunMap(mapLat,mapLon,mapName,scrollToResult){
  llToken++; document.getElementById('llResult').innerHTML='<p> Map input received. Executing all ten models.…</p>'; document.getElementById('llPreview').innerHTML='<p> Map selection input</p>';const st=document.getElementById('llStatus');if(st)st.textContent='Executing map selection: all ten models';
  const mm=document.getElementById('mapModelResult');if(mm)mm.innerHTML='<p><span class=spin></span> Map place selected. Executing all ten models (10 of 10)…</p>';
  const latEl=document.getElementById('lat'),lonEl=document.getElementById('lon'),nameEl=document.getElementById('name');
- const lat=typeof mapLat==='number'&&isFinite(mapLat)?mapLat:(latEl&&latEl.value?parseFloat(latEl.value):23.2886);
- const lon=typeof mapLon==='number'&&isFinite(mapLon)?mapLon:(lonEl&&lonEl.value?parseFloat(lonEl.value):77.2757);
- const name=mapName||(nameEl&&nameEl.value?nameEl.value:'TwinEarth example site');
+ const lat=typeof mapLat==='number'&&isFinite(mapLat)?mapLat:(latEl&&latEl.value?parseFloat(latEl.value):NaN);
+ const lon=typeof mapLon==='number'&&isFinite(mapLon)?mapLon:(lonEl&&lonEl.value?parseFloat(lonEl.value):NaN);
+ if(!isFinite(lat)||!isFinite(lon)){
+  const mm0=document.getElementById('mapModelResult');
+  const msg='<p class=empty>No place selected yet. Click the map or search your place first. Nothing pre-made is run.</p>';
+  if(mm0)mm0.innerHTML=msg;
+  document.getElementById('llResult').innerHTML=msg;
+  document.getElementById('llPreview').innerHTML='<p class=empty>No place selected.</p>';
+  const st0=document.getElementById('llStatus');if(st0)st0.textContent='Waiting for your place selection.';
+  return;}
+ const name=mapName||(nameEl&&nameEl.value?nameEl.value:'Selected place');
  let seed=0;const s=lat.toFixed(4)+','+lon.toFixed(4);
  for(const ch of s)seed=(seed*31+ch.charCodeAt(0))>>>0;
  const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
@@ -1652,13 +1669,13 @@ window.llRunMap=llRunMap;window.llAsk=llAsk;
  const bind=(id,ev,fn)=>{const el=document.getElementById(id);if(el)el.addEventListener(ev,fn);};
  bind('llLight','change',()=>{const f=document.getElementById('llFile');if(f&&f.files&&f.files[0])llRunImage();});
  bind('llQ','keydown',e=>{if(e.key==='Enter')llAsk();});
- // NO auto-run: empty state until the user gives photo/map/sample input.
+ // NO auto-run: empty state until the user gives photo or map input.
 })();
 </script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let sel={lat:23.2886,lon:77.2757,name:'TwinEarth example site'};
+let sel=null; window.__sel=null;
 let lastBuild=null, plyText='';
 let map=null, marker=null, box=null;
 let mapResizeTimer=null;addEventListener('resize',()=>{clearTimeout(mapResizeTimer);mapResizeTimer=setTimeout(()=>{if(map)map.invalidateSize({pan:false});},160);});addEventListener('orientationchange',()=>setTimeout(()=>{if(map)map.invalidateSize({pan:false});},350));
@@ -1674,7 +1691,6 @@ try{
   {attribution:'OpenStreetMap contributors, CARTO',maxZoom:19});
  map=L.map('map',{layers:[satellite],worldCopyJump:true,minZoom:2}).setView([24,60],3);
  L.control.layers({'Satellite':satellite,'Street':street,'Terrain':terrain,'Dark':dark}).addTo(map);
- marker=L.marker([sel.lat,sel.lon]).addTo(map);
  map.on('click',async e=>{
   select(e.latlng.lat,e.latlng.lng,'Selected place');
   try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat='+
@@ -1683,10 +1699,10 @@ try{
    if(j.name||j.display_name)select(e.latlng.lat,e.latlng.lng,
     (j.name||j.display_name.split(',')[0]));}catch(_){}});
 }catch(err){
- $('map').innerHTML='<p style="padding:1rem"> Map could not load on this network — search a place by name above, or tap a Try button; the agent still works.</p>';
+ $('map').innerHTML='<p style="padding:1rem"> Map could not load on this network — search a place by name above; the agent still works.</p>';
 }
 function drawBox(){
- if(!map)return;
+ if(!map||!sel)return;
  const z=+$('areaZoom').value, half=3*256/2*Math.pow(2,17-z); // px at z17 scale
  const dLat=half*1.1/111320, dLon=half*1.1/(111320*Math.cos(sel.lat*Math.PI/180));
  if(box)box.remove();
@@ -1694,7 +1710,9 @@ function drawBox(){
   {color:'#2dd4bf',weight:2,fillOpacity:.08}).addTo(map);}
 function select(lat,lon,name){
  sel={lat,lon,name:name||'Selected place'};window.__sel=sel;
- if(marker)marker.setLatLng([lat,lon]); drawBox();
+ if(marker)marker.setLatLng([lat,lon]);
+ else if(map)marker=L.marker([lat,lon]).addTo(map);
+ drawBox();
  $('selected').innerHTML=' Selected: <b>'+esc(sel.name)+'</b> ('+
   lat.toFixed(5)+', '+lon.toFixed(5)+')';
  $('name').value=sel.name; $('lat').value=lat.toFixed(5); $('lon').value=lon.toFixed(5);
@@ -1734,6 +1752,7 @@ async function downloadZip(){
  }finally{btn.disabled=false;
   btn.textContent=' Download everything (complete package, .zip)';}}
 async function buildTwin(){
+ if(!sel){$('twinStatus').textContent=' Select your place on the map or search it first. Nothing pre-made is built.';return;}
  const btn=$('buildBtn'); btn.disabled=true;
  $('twinStatus').innerHTML='<span class=spin></span>  Agent is working — '+
   'fetching satellite imagery, terrain and buildings… (10–40 seconds)';
@@ -1844,6 +1863,8 @@ async function askAI(){
  $('chatLog').scrollTop=$('chatLog').scrollHeight;}
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')askAI();});
 async function create(){
+ if(!$('name').value.trim()||!$('images').value||!$('mp').value){
+  $('out').innerHTML='<p>Give job name, image count and megapixels first. Nothing is pre-filled.</p>';return;}
  const body={name:$('name').value,scene_type:$('scene').value,image_count:+$('images').value,
   megapixels:+$('mp').value,lat:+$('lat').value,lon:+$('lon').value,
   gps_accuracy_m:+$('gps').value,has_rtk:$('rtk').checked};
@@ -1975,7 +1996,7 @@ window.runDepthAnything=async function(){
 <script>
 // AI Studio: every live model runs from this page on one shared photo.
 (function(){
-var sampleFile=null, tfMod=null, pipes={};
+var tfMod=null, pipes={};
 var escS=(typeof escLL==='function')?escLL:function(x){return String(x).replace(/[&<>\"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c];});};
 function out(k){return document.getElementById('studioOut-'+k);}
 function busy(k,msg){var o=out(k);o.innerHTML='<p><span class=spin></span> '+msg+'</p>';o.scrollIntoView({behavior:'smooth',block:'nearest'});}
@@ -1984,24 +2005,10 @@ async function photo(){
  var inp=document.getElementById('studioFile');
  var f=inp.files&&inp.files[0];
  if(f)return f;
- if(sampleFile)return sampleFile;
- await window.studioSample();
- if(sampleFile)return sampleFile;
- throw new Error('Sample photo could not load. Choose your own photo above, then press Run.');
+ throw new Error('Choose your photo above first. Nothing pre-made is run.');
 }
-window.studioSample=async function(){
- var pv=document.getElementById('studioPreview');
- pv.innerHTML='<p><span class=spin></span> Loading sample photo…</p>';
- try{var r=await fetch('/results/realworld/preview_3d_real.jpg');
-  if(!r.ok)throw new Error('sample HTTP '+r.status);
-  var b=await r.blob();
-  sampleFile=new File([b],'twinearth-sample.jpg',{type:'image/jpeg'});
-  pv.innerHTML='<p><b>Sample photo ready.</b> Now press Run on any model, or Run All Live Models.</p><img src="'+URL.createObjectURL(b)+'" alt="Sample photo" style="max-width:320px;width:100%">';
- }catch(e){pv.innerHTML='<p>Sample could not load: '+escS(e.message)+'. Choose your own photo.</p>';}
-};
 document.addEventListener('change',function(e){
  if(e.target&&e.target.id==='studioFile'&&e.target.files[0]){
-  sampleFile=null;
   document.getElementById('studioPreview').innerHTML='<p><b>Photo ready:</b> '+escS(e.target.files[0].name)+'. Press Run on any model.</p><img src="'+URL.createObjectURL(e.target.files[0])+'" alt="Your photo" style="max-width:320px;width:100%">';
  }});
 async function tf(){if(!tfMod)tfMod=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');return tfMod;}

@@ -3,7 +3,7 @@
 AGENT_SECTION = r"""
 <section class=card id=agentChat><span class=seclabel>Agentic AI · Chat Control Centre</span>
 <h2>Just Say It. TwinEarth.ai Understands, Plans, Runs, Checks and Repairs.</h2>
-<p><b>Advanced:</b> many goals in one message, memory for follow-ups like apply or double karo, scenario compare, drone planner, capture quality score, earthwork, vegetation health, voice input and a downloadable session report. Every answer carries a verifier and tool trace.</p>
+<p><b>Advanced, nothing pre-made:</b> this page opens empty. No sample result, no pre-filled number, no ready model. You give the goal and your input; TwinEarth.ai generates everything live on this website, asks when input is missing, and shows structured proof with a verifier and tool trace.</p>
 <p>No tool boxes to learn. Write one plain request, like talking to a person.
 The system chooses its own internal models, creates a missing operation when
 needed, updates parameters itself, suggests corrections and shows proof.
@@ -23,9 +23,6 @@ Numbers come from tools, never invented by the LLM.</p>
 #agentChat canvas.agc{width:100%;height:340px;background:#08121c;border:1px solid var(--line);border-radius:12px;touch-action:none}
 #agentChat .agdrop{border:2px dashed #2f5b52;border-radius:14px;padding:1.4rem;text-align:center;color:var(--mut);background:rgba(45,212,191,.05)}
 #agentChat .agdrop.over{border-color:var(--acc);color:#fff}
-#models12Grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:1rem;margin-top:1rem}
-#models12Grid .m12{border:1px solid var(--line);border-radius:12px;padding:.7rem;background:rgba(255,255,255,.02)}
-#models12Grid .m12 img{aspect-ratio:1;object-fit:cover}
 #agentChat .bar{height:18px;border-radius:6px;background:linear-gradient(90deg,var(--acc),var(--acc2));margin:.25rem 0 .6rem}
 #agentChat .conf{color:var(--gold);font-weight:700}
 @media(max-width:640px){#agentChat .agrow{flex-direction:column}#agentChat .agmsg.me{margin-left:0}#agentChat .agmsg.ai{margin-right:0}}
@@ -41,7 +38,7 @@ Numbers come from tools, never invented by the LLM.</p>
 <div class=aglog id=agLog aria-live=polite></div>
 <div class=agchips id=agChips></div>
 <div class=agrow>
-<input id=agInput placeholder="Write anything. Example: What is the height of this building?" aria-label="Ask TwinEarth.ai">
+<input id=agInput placeholder="Write your goal in your own words" aria-label="Ask TwinEarth.ai">
 <button type=button id=agMic title="Speak your request">🎙 Voice</button>
 <button type=button id=agSend>Send</button>
 <button type=button id=agReport>Download Report</button>
@@ -56,15 +53,34 @@ One photo makes an instant 3D model. Many overlapping photos make a fused model.
 <div id=agImportOut style="margin-top:1rem"></div>
 </div>
 
-<div id=models12 style="margin-top:1.6rem">
-<h3>12 Sample 3D Models — Actual 3D, Open and Rotate</h3>
-<p>Every model below is a real 3D mesh. Tap Open 3D, drag to rotate, scroll
-or pinch to zoom. Download GLB or PLY. These are generated demonstration
-models; your photo or map place models the real object or place.</p>
+<div id=liveBuilder style="margin-top:1.6rem">
+<h3>Live 3D Builder — Generated From Your Input Only</h3>
+<p>Nothing here is pre-made or pre-filled. Choose what to build and give
+width, depth and height in metres. The model is generated on this website
+at that moment, from your dimensions only. Rotate it, zoom it, download
+GLB and PLY.</p>
+<div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:end">
+<label>What to build<br><select id=lbType>
+<option value="">Choose type</option>
+<option value=building>Building</option><option value=house>House</option>
+<option value=tree>Tree</option><option value=plant>Plant</option>
+<option value=terrain>Terrain</option><option value=field>Field crop</option>
+<option value=street>Street</option><option value=chair>Chair</option>
+<option value=box>Box</option><option value=cylinder>Cylinder</option>
+<option value=sphere>Sphere</option><option value=cone>Cone</option>
+</select></label>
+<label>Width (m)<br><input id=lbWidth type=number min=0.1 step=any placeholder="width" style="width:7rem"></label>
+<label>Depth (m)<br><input id=lbDepth type=number min=0.1 step=any placeholder="depth" style="width:7rem"></label>
+<label>Height (m)<br><input id=lbHeight type=number min=0.1 step=any placeholder="height" style="width:7rem"></label>
+<label>Floors (optional)<br><input id=lbFloors type=number min=1 step=1 placeholder="floors" style="width:7rem"></label>
+<label>Colour (optional)<br><input id=lbColor type=color value="#2dd4bf" style="width:4rem"></label>
+<button type=button id=lbBuild style="font-weight:800">Generate My 3D Model</button>
+</div>
+<p id=lbStatus class=status>Nothing built yet. Your model will appear here after you generate it.</p>
 <canvas class=agc id=agViewer width=900 height=520></canvas>
-<p id=agViewerName class=status>Choose a model below to open it in 3D.</p>
-<p><a class=dl href="/results/models12/twinearth-12-3d-models.zip" download>Download All 12 Models ZIP (GLB + PLY + previews)</a></p>
-<div id=models12Grid></div>
+<p id=agViewerName class=status>Empty viewer. Generate a model above, or import your photo.</p>
+<p id=lbDownloads></p>
+<div id=lbResult></div>
 </div>
 
 <details style="margin-top:1.2rem"><summary>TwinEarth.ai Knowledge Base — tools the agent controls</summary>
@@ -79,24 +95,35 @@ function msg(text,who){var d=document.createElement('div');d.className='agmsg '+
 function setChips(list){chips.innerHTML='';(list||[]).forEach(function(s){var b=document.createElement('button');b.type='button';b.textContent=s;b.onclick=function(){ask(s)};chips.appendChild(b)})}
 document.querySelectorAll('input[name=agllm]').forEach(function(r){r.onchange=function(){
  document.getElementById('agByo').style.display=(r.value==='byo'&&r.checked)?'block':'none'}});
-msg('Namaste. I am TwinEarth.ai. Tell me the goal in plain words. I will understand, plan, run my own models, check the output, repair errors and explain with proof. Try a suggestion below.','ai');
-setChips(['What is the height of this building?','Import image and make 3D model',
- 'Points (0,0) (40,0) (48,26) (30,44) (6,38) to polygon to 3D height 12 and Excel sheet',
- 'Rain 180 mm in Nepal, slope 35, soil 70%, landslide and flood risk',
- 'Light is too much, fix parameters','Output looks wrong, find and fix it',
- 'Show 12 sample 3D models','Compare rain 100 mm vs 250 mm in Nepal',
- 'Drone plan for 5 hectares at 80 m','Check capture quality: 180 photos, overlap 80%, daylight, GPS yes',
- 'Earthwork 1000 m2 depth 1.5 m','NDVI 0.35 crop health',
- 'Height of 12 floors building and rain 180 mm in Nepal flood risk','What can you do?']);
+setChips(['Building height','Import image and make 3D model',
+ 'Build 3D from my description','Points to polygon to 3D and Excel sheet',
+ 'Rain, landslide and flood risk','Compare two rain scenarios',
+ 'Drone survey plan','Check capture quality','Earthwork volume',
+ 'Vegetation health','Light is too much, fix parameters',
+ 'Output looks wrong, find and fix it','What can you do?']);
 function table(obj){var h='<table>';for(var k in obj)h+='<tr><td>'+esc(k)+'</td><td>'+esc(typeof obj[k]==='object'?JSON.stringify(obj[k]):obj[k])+'</td></tr>';return h+'</table>'}
 function showOut(r){
  out.style.display='block';var h='';
  if(r.plan&&r.plan.length){h+='<div class=agplan>'+r.plan.map(function(p){return '<div><b>✓</b> '+esc(p.step)+'</div>'}).join('')+'</div>'}
  if(r.confidence)h+='<p class=conf>Confidence: '+r.confidence+'%</p>';
+ if(acts.indexOf('needs_input')>=0){
+   h+='<h3>I need this from you</h3><div class=agplan>'
+     +(d.needs_input||[]).map(function(x){return '<div><b>→</b> '+esc(x)+'</div>'}).join('')
+     +'</div><p class=status>No pre-made result is shown. Give this input and I generate it live.</p>';
+   setTimeout(function(){input.focus()},80);
+ }
+ if(acts.indexOf('open_live_builder')>=0){
+   setTimeout(function(){document.getElementById('liveBuilder').scrollIntoView({behavior:'smooth',block:'center'});
+     document.getElementById('lbType').focus()},80);
+ }
+ if(acts.indexOf('run_live_builder')>=0&&d.spec){
+   setTimeout(function(){runLiveBuilder(d.spec)},80);
+ }
  var d=r.data||{},acts=r.actions||[];
  if(acts.indexOf('show_height')>=0){
-   h+='<h3>Height proof</h3><p>Ground point '+d.ground_point_m+' m</p><div class=bar style="width:45%"></div>'
-     +'<p>Roof point '+d.roof_point_m+' m</p><div class=bar style="width:100%"></div>'
+   h+='<h3>Height proof</h3>'
+     +(d.ground_point_m!=null?'<p>Ground point '+d.ground_point_m+' m</p><div class=bar style="width:45%"></div>':'')
+     +(d.roof_point_m!=null?'<p>Roof point '+d.roof_point_m+' m</p><div class=bar style="width:100%"></div>':'')
      +'<p><b>Height = '+d.height_m+' m ('+d.height_ft+' ft)</b></p>'+table(d.methods.map(function(m){return m.name+': '+m.height_m+' m, '+m.basis}).reduce(function(o,s,i){o['Method '+(i+1)]=s;return o},{}));
  }
  if(acts.indexOf('show_polygon')>=0){
@@ -124,9 +151,6 @@ function showOut(r){
  if(acts.indexOf('open_import')>=0){
    var imp=document.getElementById('agImport');imp.style.display='block';
    setTimeout(function(){imp.scrollIntoView({behavior:'smooth',block:'center'})},80);
- }
- if(acts.indexOf('show_models12')>=0){
-   setTimeout(function(){document.getElementById('models12').scrollIntoView({behavior:'smooth'})},80);
  }
  if(acts.indexOf('show_compare')>=0){
    var A=d.scenario_a,B=d.scenario_b;
@@ -387,20 +411,62 @@ function openModel(m){
    document.getElementById('agViewer').scrollIntoView({behavior:'smooth',block:'center'});
  }).catch(function(e){document.getElementById('agViewerName').textContent='Could not load model: '+e});
 }
-fetch('/agent/models12').then(function(r){return r.json()}).then(function(r){
- var grid=document.getElementById('models12Grid');
- r.models.forEach(function(m){
-   var d=document.createElement('div');d.className='m12';
-   d.innerHTML='<img src="'+m.preview+'" alt="'+esc(m.name)+' 3D model preview">'
-     +'<h3>'+esc(m.name)+'</h3><p>'+esc(m.note)+'<br>'+m.vertices+' vertices · '+m.faces+' faces</p>'
-     +'<button type=button>Open 3D</button> <a class=dl href="'+m.glb+'" download>GLB</a> '
-     +'<a class=dl href="'+m.ply+'" download>PLY</a>';
-   d.querySelector('button').onclick=function(){openModel(m)};
-   grid.appendChild(d);
- });
- if(r.models.length)openModel(r.models[0]);
-}).catch(function(e){
- document.getElementById('models12Grid').innerHTML='<p class=status>Models failed to load: '+esc(e)+'</p>'});
+function b64Blob(b64,type){
+ var bin=atob(b64),bytes=new Uint8Array(bin.length);
+ for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+ return new Blob([bytes],{type:type});
+}
+function runLiveBuilder(spec){
+ var st=document.getElementById('lbStatus');
+ var body=spec||{
+  type:document.getElementById('lbType').value||null,
+  width:document.getElementById('lbWidth').value?+document.getElementById('lbWidth').value:null,
+  depth:document.getElementById('lbDepth').value?+document.getElementById('lbDepth').value:null,
+  height:document.getElementById('lbHeight').value?+document.getElementById('lbHeight').value:null,
+  floors:document.getElementById('lbFloors').value?+document.getElementById('lbFloors').value:null,
+  color:document.getElementById('lbColor').value.replace('#','')};
+ if(spec){
+  document.getElementById('lbType').value=spec.type||'';
+  document.getElementById('lbWidth').value=spec.width||'';
+  document.getElementById('lbDepth').value=spec.depth||'';
+  document.getElementById('lbHeight').value=spec.height||'';
+  document.getElementById('lbFloors').value=spec.floors||'';
+ }
+ var missing=[];
+ if(!body.type)missing.push('what to build');
+ if(!body.width)missing.push('width in metres');
+ if(!body.depth)missing.push('depth in metres');
+ if(!body.height)missing.push('height in metres');
+ if(missing.length){
+  st.textContent='Give '+missing.join(', ')+'. Nothing is pre-filled.';
+  document.getElementById('liveBuilder').scrollIntoView({behavior:'smooth',block:'center'});
+  return;
+ }
+ st.innerHTML='<span class=spin></span> Generating your model live on this website…';
+ fetch('/agent/build3d',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify(body)})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));return j})})
+  .then(function(r){
+   st.textContent='Generated live from your input. Nothing pre-made was used.';
+   var glbUrl=URL.createObjectURL(b64Blob(r.glb_b64,'model/gltf-binary'));
+   var plyUrl=URL.createObjectURL(b64Blob(r.ply_b64,'model/ply'));
+   document.getElementById('lbDownloads').innerHTML=
+    '<a class=dl href="'+glbUrl+'" download="'+r.filename+'.glb">Download GLB</a> '
+    +'<a class=dl href="'+plyUrl+'" download="'+r.filename+'.ply">Download PLY</a>';
+   document.getElementById('lbResult').innerHTML='<h3>Your model, structured</h3>'+table({
+    type:r.type,width_m:r.input.width_m,depth_m:r.input.depth_m,
+    height_m:r.input.height_m,floors:r.input.floors||'not given',
+    footprint_m2:r.footprint_m2,bounding_volume_m3:r.bounding_volume_m3,
+    vertices:r.vertices,faces:r.faces,generated_live:'yes',pre_made:'no'})
+    +(r.notes&&r.notes.length?'<p class=status>'+r.notes.map(esc).join('<br>')+'</p>':'')
+    +'<p class=status>'+esc(r.honesty)+'</p>';
+   openModel({name:'Your '+r.type+' ('+r.input.width_m+' x '+r.input.depth_m
+     +' x '+r.input.height_m+' m)',glb:glbUrl,vertices:r.vertices,faces:r.faces});
+  })
+  .catch(function(e){st.textContent='Could not generate: '+e.message});
+}
+document.getElementById('lbBuild').onclick=function(){runLiveBuilder(null)};
+window.runLiveBuilder=runLiveBuilder;
 })();
 </script>
 """

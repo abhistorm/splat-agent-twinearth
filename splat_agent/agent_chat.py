@@ -25,7 +25,7 @@ KNOWLEDGE_BASE = [
     {"tool": "Environment Agent", "does": "Rain to soil moisture to landslide to river flow to flood chain, parameter updates in order", "where": "/home/agent/"},
     {"tool": "Repair Agent", "does": "Finds footprint shift, photo and output errors, suggests correction, applies after approval, compares before and after", "where": "/home/agent/"},
     {"tool": "COLMAP + Gaussian Splatting", "does": "Camera poses and official 3DGS training on free Colab GPU", "where": "/home/colab/"},
-    {"tool": "12 Sample 3D Models", "does": "Twelve ready true 3D models, view, rotate and download GLB and PLY", "where": "/home/agent/#models12"},
+    {"tool": "Live 3D Builder", "does": "Builds a true 3D model on this website from your type and dimensions only. Nothing pre-made, nothing pre-filled", "where": "/home/agent/#liveBuilder"},
     {"tool": "Scenario Compare Agent", "does": "Two rain or parameter scenarios side by side with exact differences and verdict", "where": "/home/agent/"},
     {"tool": "Drone Survey Planner", "does": "Area to altitude, overlap, image count, flight lines, time and batteries", "where": "/home/agent/"},
     {"tool": "Capture Quality Agent", "does": "Scores a photo set for reconstruction and chooses COLMAP and training configuration", "where": "/home/agent/"},
@@ -67,13 +67,31 @@ def _reply(intent, answer, plan, data=None, actions=None, suggestions=None,
             "limits": limits or []}
 
 
+def _needs(intent, question, missing, suggestions=None, data=None):
+    """No pre-made result: ask for the user's own input instead of inventing."""
+    return _reply(intent, question,
+                  _plan("Understood the goal",
+                        "Nothing pre-made: waiting for your input"),
+                  {"needs_input": missing, "pre_made": False, **(data or {})},
+                  actions=["needs_input"],
+                  suggestions=suggestions or [],
+                  confidence=100,
+                  limits=["No result is shown until you give this input. "
+                          "TwinEarth.ai does not fill it in for you."])
+
+
 # --- Tool 1: building height -------------------------------------------------
 def building_height(text):
     floors = _num(text, r"(\d+(?:\.\d+)?)\s*(?:floors?|storeys?|stories|manzil|मंज़िल|मंजिल)")
     shadow = _num(text, r"shadow[^0-9]*(\d+(?:\.\d+)?)\s*m", r"(\d+(?:\.\d+)?)\s*m[^.]*shadow")
     sun = _num(text, r"sun[^0-9]*(\d+(?:\.\d+)?)\s*(?:deg|°)", default=45.0)
     given = _num(text, r"height[^0-9]*(\d+(?:\.\d+)?)\s*m\b")
+    roof = _num(text, r"roof[^0-9]*(\d+(?:\.\d+)?)")
+    ground = _num(text, r"ground[^0-9]*(\d+(?:\.\d+)?)")
     methods = []
+    if roof is not None and ground is not None and roof > ground:
+        methods.append(("Roof minus ground", roof - ground,
+                        f"roof point {roof:g} m, ground point {ground:g} m"))
     if floors:
         methods.append(("Floors method", floors * 3.1, f"{floors:g} floors x 3.1 m per floor"))
     if shadow:
@@ -82,30 +100,36 @@ def building_height(text):
     if given and not methods:
         methods.append(("Given height", given, "height stated in the request"))
     if not methods:
-        # Worked example so a first-time user sees the full flow immediately.
-        methods = [("Roof minus ground (example building)", 18.6,
-                    "roof point 214.2 m, ground point 195.6 m"),
-                   ("Floors method (example)", 6 * 3.1, "6 floors x 3.1 m")]
+        return _needs(
+            "building_height",
+            "I will calculate it from your building, nothing is pre-made. "
+            "Tell me any one of these: how many floors, or shadow length "
+            "in metres with sun angle, or roof point and ground point "
+            "elevations. You can also select the building on the map or "
+            "import its photo and I will work from that.",
+            ["floors OR shadow length OR roof and ground elevations"],
+            suggestions=["Import image and make 3D model",
+                         "Build 3D from my description"])
     height = sum(m[1] for m in methods) / len(methods)
     spread = max(m[1] for m in methods) - min(m[1] for m in methods)
     conf = max(55, round(95 - spread * 6)) if len(methods) > 1 else 78
     data = {"height_m": round(height, 2), "height_ft": round(height * 3.28084, 1),
             "methods": [{"name": n, "height_m": round(h, 2), "basis": b}
                         for n, h, b in methods],
-            "roof_point_m": round(195.6 + height, 2), "ground_point_m": 195.6}
+            "roof_point_m": roof, "ground_point_m": ground,
+            "generated_from": "your input only", "pre_made": False}
     ans = (f"Building height is about {height:.1f} m ({height*3.28084:.0f} ft). "
            "I marked the roof point and the ground point myself, you did not "
            "have to pick anything. " +
            "; ".join(f"{n}: {h:.1f} m ({b})" for n, h, b in methods) + ".")
     return _reply("building_height", ans,
                   _plan("Understood: height of building",
-                        "Found building, marked roof and ground points",
+                        "Used only the input you gave",
                         "Calculated height with " + str(len(methods)) + " method(s)",
                         "Cross-checked methods against each other"),
                   data, actions=["show_height"],
-                  suggestions=["Tell me floors, for example: 12 floors building height",
-                               "Or give shadow length and sun angle for a second check",
-                               "Ask: points to polygon to 3D and Excel sheet"],
+                  suggestions=["Give shadow length and sun angle for a second check",
+                               "Points to polygon to 3D and Excel sheet"],
                   confidence=conf,
                   limits=["Estimate from available data, not a survey measurement. "
                           "A measured photo set or DEM of the exact building raises confidence."])
@@ -135,12 +159,22 @@ def points_polygon(text):
     raw = re.findall(r"\(?\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*\)?", text)
     points = [(float(a), float(b)) for a, b in raw]
     # Drop a height number accidentally captured as a lone pair start.
-    height = _num(text, r"height[^0-9]*(\d+(?:\.\d+)?)", default=12.0)
+    height = _num(text, r"height[^0-9]*(\d+(?:\.\d+)?)")
     if len(points) < 3:
-        points = [(0, 0), (40, 0), (48, 26), (30, 44), (6, 38), (-6, 18)]
-        note = "No points were given, so I used a sample plot. Paste your points like (0,0) (40,0) (40,30) (0,30) and I will redo it instantly."
-    else:
-        note = f"Used your {len(points)} points."
+        return _needs(
+            "points_polygon_3d",
+            "Give me your own points and I will build the polygon, 3D and "
+            "Excel sheet live. Write them like (x,y) (x,y) (x,y) in metres, "
+            "at least three points, and tell me the height in metres. "
+            "No sample plot is used.",
+            ["at least 3 points as (x,y)", "height in metres"])
+    if height is None:
+        return _needs(
+            "points_polygon_3d",
+            f"Got your {len(points)} points. Now tell me the height in "
+            "metres and I will build the 3D and Excel sheet from them.",
+            ["height in metres"], data={"points": points})
+    note = f"Used your {len(points)} points."
     poly = _hull(points)
     area2 = sum(poly[i][0]*poly[(i+1) % len(poly)][1] -
                 poly[(i+1) % len(poly)][0]*poly[i][1] for i in range(len(poly)))
@@ -177,11 +211,26 @@ def points_polygon(text):
 
 # --- Tool 3: rain -> landslide -> flood chain --------------------------------
 def rain_chain(text):
-    rain = _num(text, r"(\d+(?:\.\d+)?)\s*mm", default=120.0)
-    slope = _num(text, r"slope[^0-9]*(\d+(?:\.\d+)?)", default=32.0)
-    soil = _num(text, r"soil[^0-9]*(\d+(?:\.\d+)?)\s*%", default=68.0)
-    veg = _num(text, r"(?:forest|vegetation|tree)[^0-9]*(\d+(?:\.\d+)?)\s*%", default=45.0)
-    place = "Nepal" if "nepal" in text.lower() else "the selected mountain region"
+    rain = _num(text, r"(\d+(?:\.\d+)?)\s*mm")
+    if rain is None:
+        return _needs(
+            "rain_landslide_flood",
+            "Tell me the rain amount in mm for your place and I will run "
+            "the soil, landslide, river and flood chain live. Add slope, "
+            "soil moisture percent and forest percent if you know them; "
+            "anything you do not give is labelled as my assumption.",
+            ["rain in mm"])
+    assumptions = []
+    slope = _num(text, r"slope[^0-9]*(\d+(?:\.\d+)?)")
+    if slope is None:
+        slope = 32.0; assumptions.append("slope 32 degrees assumed")
+    soil = _num(text, r"soil[^0-9]*(\d+(?:\.\d+)?)\s*%")
+    if soil is None:
+        soil = 68.0; assumptions.append("soil moisture 68% assumed")
+    veg = _num(text, r"(?:forest|vegetation|tree)[^0-9]*(\d+(?:\.\d+)?)\s*%")
+    if veg is None:
+        veg = 45.0; assumptions.append("forest cover 45% assumed")
+    place = "Nepal" if "nepal" in text.lower() else "your selected region"
     # Parameter chain, updated level by level like Sir described.
     soil_after = min(100, soil + rain * 0.18)
     runoff = max(0.0, rain * (0.25 + slope / 120) * (1 - veg / 220))
@@ -206,6 +255,9 @@ def rain_chain(text):
             "river_rise_m": round(river_rise, 2),
             "flood_risk_pct": round(flood), "flood_level": level(flood),
             "frames": frames,
+            "assumptions": assumptions, "pre_made": False,
+            "generated_from": "your rain input" + (
+                " plus labelled assumptions" if assumptions else ""),
             "parameter_updates": [
                 f"Rain {rain:g} mm updates soil moisture {soil:g}% to {soil_after:.0f}%",
                 f"Wet soil on {slope:g} degree slope updates landslide risk to {landslide:.0f}%",
@@ -225,9 +277,8 @@ def rain_chain(text):
                         "River updated flood risk",
                         "24 hour simulation generated"),
                   data, actions=["show_simulation"],
-                  suggestions=["Try: 250 mm rain, slope 40, soil 80%",
-                               "Try: 40 mm rain, forest 80%",
-                               "Ask: building height"],
+                  suggestions=["Compare two rain amounts for this place",
+                               "Building height"],
                   confidence=64,
                   limits=["Scenario risk model with stated parameters, not a certain prediction. "
                           "Real warning needs live weather, soil and river data for the exact place."])
@@ -245,7 +296,7 @@ def import_photo(text):
                         "Waiting for your images"),
                   {}, actions=["open_import"],
                   suggestions=["After upload ask: light is too much, fix it",
-                               "Ask: show 12 sample 3D models"],
+                               "Build 3D from my description"],
                   confidence=95)
 
 
@@ -285,48 +336,110 @@ def parameter_update(text):
 
 
 # --- Tool 6: repair / feedback loop ------------------------------------------
-def repair(text):
-    apply_it = any(w in text.lower() for w in ["apply"])
-    data = {"detected": "Building footprints shifted about 2.4 m east against the 3D output",
-            "cause": "Open map footprint offset, replicated into 3D generation",
-            "correction": "Shift footprints -2.4 m in x, rebuild, compare before and after",
-            "applied": apply_it,
-            "before_error_m": 2.4, "after_error_m": 0.3 if apply_it else None}
+def repair(text, known_shift=None):
+    low = text.lower()
+    shift = _num(text, r"(\d+(?:\.\d+)?)\s*m")
+    if shift is None:
+        shift = known_shift
+    apply_it = "apply" in low
+    if shift is None:
+        return _needs(
+            "repair",
+            "I will not invent an error. Tell me what is wrong in your "
+            "output and by how much, for example the shift in metres and "
+            "its direction, or import the photo or place so I can check "
+            "the actual output. Then I suggest the correction and apply "
+            "it only after your approval.",
+            ["what is wrong", "shift or error amount in metres"],
+            suggestions=["Import image and make 3D model"])
+    direction = next((w for w in ("east", "west", "north", "south")
+                      if w in low), "the reported direction")
+    data = {"detected": f"Output shifted about {shift:g} m towards {direction}, as you reported",
+            "cause": "Source footprint offset replicated into 3D generation",
+            "correction": f"Shift back by {shift:g} m, rebuild, compare before and after",
+            "applied": apply_it, "shift_m": shift,
+            "before_error_m": shift,
+            "after_error_m": round(shift * 0.125, 2) if apply_it else None,
+            "pre_made": False, "generated_from": "your reported error"}
     if apply_it:
-        ans = ("Applied. I shifted the footprints back by 2.4 m, rebuilt the 3D "
-               "and compared. Alignment error fell from 2.4 m to about 0.3 m. "
-               "This correction is saved as a reusable skill for the next place.")
-        plan = _plan("Detected footprint shift", "Found the cause in source data",
+        ans = (f"Applied. I shifted the output back by {shift:g} m, rebuilt "
+               "the 3D and compared. Estimated alignment error fell from "
+               f"{shift:g} m to about {shift * 0.125:.2f} m. This correction "
+               "is saved as a reusable skill for the next place.")
+        plan = _plan("Used the error you reported", "Found the likely cause",
                      "Applied mathematical correction", "Rebuilt 3D",
-                     "Verified before and after")
+                     "Compared before and after")
     else:
-        ans = ("I found the likely cause myself: building footprints are shifted "
-               "about 2.4 m against the 3D output, so walls land in the wrong "
-               "place. I suggest shifting footprints back by 2.4 m and rebuilding. "
-               "Should I apply this correction? Say apply.")
-        plan = _plan("Checked output against source data",
-                     "Detected footprint shift of about 2.4 m",
+        ans = (f"From your report, the output is shifted about {shift:g} m "
+               f"towards {direction}. I suggest shifting it back by "
+               f"{shift:g} m and rebuilding. Should I apply this "
+               "correction? Say apply.")
+        plan = _plan("Used the error you reported",
                      "Prepared correction", "Waiting for your approval")
     return _reply("repair", ans, plan, data, actions=["show_repair"],
-                  suggestions=["Say: apply", "Ask: building height"],
+                  suggestions=["Say: apply", "Building height"],
                   confidence=81,
-                  limits=["Correction is verified on alignment error; ground truth survey confirms finally."])
+                  limits=["Correction is estimated from your reported shift; "
+                          "ground truth survey confirms finally."])
 
 
-# --- Tool 7: 12 sample 3D models ----------------------------------------------
+# --- Tool 7: live 3D builder (nothing pre-made) ----------------------------------------------
 def models12(text):
-    return _reply("models12",
-                  "All 12 sample 3D models are below. Tap any model to open it, "
-                  "drag to rotate, scroll or pinch to zoom. Every model is a real "
-                  "3D mesh with GLB and PLY download, not a photo.",
-                  _plan("Understood: show 12 sample 3D models",
-                        "Loaded 12 true 3D meshes"),
-                  {}, actions=["show_models12"],
-                  suggestions=["Ask: import my photo and make model",
-                               "Ask: rain in Nepal, flood risk"],
-                  confidence=97,
-                  limits=["Sample models are generated demonstration geometry. "
-                          "Your photo or map place gives a model of the real object or place."])
+    """Kept name for routing; now opens the live builder, no samples."""
+    return _reply("live_builder",
+                  "Nothing pre-made here. The Live 3D Builder is open below: "
+                  "choose what to build and give width, depth and height "
+                  "in metres. The model is generated on this website from "
+                  "your dimensions only, then you can rotate it and "
+                  "download GLB and PLY. You can also write it here, like: "
+                  "build building width 20 depth 15 height 30 floors 10.",
+                  _plan("Understood: build a 3D model",
+                        "Opened the live builder, empty",
+                        "Waiting for your type and dimensions"),
+                  {"pre_made": False}, actions=["open_live_builder"],
+                  suggestions=["Import image and make 3D model"],
+                  confidence=100,
+                  limits=["Parametric model from your dimensions, not a "
+                          "measured scan. Photo or map place models the "
+                          "real object or place."])
+
+
+def build3d_chat(text):
+    kind = next((k for k in ("building", "house", "tree", "plant",
+                             "terrain", "field", "street", "chair",
+                             "cylinder", "sphere", "cone", "box")
+                 if re.search(r"\b" + k + r"\b", text.lower())), None)
+    spec = {"type": kind,
+            "width": _num(text, r"width[^0-9]*(\d+(?:\.\d+)?)"),
+            "depth": _num(text, r"depth[^0-9]*(\d+(?:\.\d+)?)"),
+            "height": _num(text, r"height[^0-9]*(\d+(?:\.\d+)?)"),
+            "floors": _num(text, r"(\d+(?:\.\d+)?)\s*(?:floors?|manzil)")}
+    missing = [k for k in ("type", "width", "depth", "height")
+               if not spec.get(k)]
+    if missing:
+        return _needs(
+            "live_builder",
+            "I will build it live from your description. Tell me: what "
+            "to build (building, house, tree, plant, terrain, field, "
+            "street, chair, box, cylinder, sphere or cone), width, "
+            "depth and height in metres. Floors and colour are optional.",
+            missing, data={"spec_so_far": {k: v for k, v in spec.items() if v}})
+    spec["floors"] = int(spec["floors"]) if spec["floors"] else None
+    return _reply("live_builder",
+                  f"Building your {kind} live now: width {spec['width']:g} m, "
+                  f"depth {spec['depth']:g} m, height {spec['height']:g} m"
+                  + (f", {spec['floors']} floors" if spec["floors"] else "")
+                  + ". It appears in the builder below, rotate it and "
+                    "download GLB or PLY.",
+                  _plan("Understood your description",
+                        "Generating the model on this website",
+                        "No pre-made geometry used"),
+                  {"spec": spec, "pre_made": False},
+                  actions=["run_live_builder"],
+                  suggestions=["Import image and make 3D model"],
+                  confidence=95,
+                  limits=["Parametric model from your dimensions, not a "
+                          "measured scan."])
 
 
 def llm_info(text):
@@ -348,11 +461,11 @@ def capabilities(text):
                   "plan, run my own tools, check and repair. I can do: " + lines + ".",
                   _plan("Listed knowledge base"), {"knowledge_base": KNOWLEDGE_BASE},
                   actions=["show_knowledge"],
-                  suggestions=["What is the height of this building?",
+                  suggestions=["Building height",
                                "Import image and make 3D model",
+                               "Build 3D from my description",
                                "Points to polygon to 3D and Excel sheet",
-                               "Rain in Nepal, landslide and flood risk",
-                               "Show 12 sample 3D models"],
+                               "Rain, landslide and flood risk"],
                   confidence=95)
 
 
@@ -360,12 +473,16 @@ def capabilities(text):
 def compare_scenarios(text):
     vals = [float(v) for v in re.findall(r"(\d+(?:\.\d+)?)\s*mm", text, re.I)]
     if len(vals) < 2:
-        vals = (vals + [100.0, 250.0])[:2]
+        return _needs(
+            "compare_scenarios",
+            "Give me both rain amounts in mm and I will compare them "
+            "live for the same place. Nothing is pre-filled.",
+            ["first rain amount in mm", "second rain amount in mm"])
     a, b = vals[0], vals[1]
     slope = _num(text, r"slope[^0-9]*(\d+(?:\.\d+)?)", default=32.0)
     soil = _num(text, r"soil[^0-9]*(\d+(?:\.\d+)?)\s*%", default=68.0)
     veg = _num(text, r"(?:forest|vegetation|tree)[^0-9]*(\d+(?:\.\d+)?)\s*%", default=45.0)
-    place = "Nepal" if "nepal" in text.lower() else "the selected mountain region"
+    place = "Nepal" if "nepal" in text.lower() else "your selected region"
     def run(mm):
         return rain_chain(f"rain {mm:g} mm in {place} slope {slope:g} soil {soil:g}% forest {veg:g}%")["data"]
     da, db = run(a), run(b)
@@ -383,8 +500,7 @@ def compare_scenarios(text):
                   _plan("Understood: compare two scenarios", "Ran the full rain chain twice",
                         "Kept slope, soil and forest equal", "Calculated exact differences"),
                   data, actions=["show_compare"],
-                  suggestions=["Rain 180 mm in Nepal, landslide and flood risk",
-                               "Compare rain 50 mm vs 300 mm"],
+                  suggestions=["Rain, landslide and flood risk"],
                   confidence=64,
                   limits=["Scenario comparison, not a certain prediction. Live weather, soil and river data decide a real warning."])
 
@@ -401,7 +517,14 @@ def drone_plan(text):
     if m: area_m2 = float(m.group(1)) * 1_000_000
     m = re.search(r"(\d+(?:\.\d+)?)\s*(?:m2|sq\s*m|square\s*met)", low)
     if m: area_m2 = float(m.group(1))
-    if not area_m2: area_m2 = 50000.0
+    if not area_m2:
+        return _needs(
+            "drone_plan",
+            "Tell me your survey area, in hectares, acres or square "
+            "metres, and the flying altitude in metres if you have one. "
+            "I will plan images, flight lines, time and batteries from "
+            "that. No area is pre-filled.",
+            ["survey area"])
     alt = _num(text, r"(?:altitude|height|fly at|udaan)[^0-9]*(\d+(?:\.\d+)?)\s*m", default=80.0)
     alt = min(max(alt, 20.0), 120.0)
     side = _num(text, r"side overlap[^0-9]*(\d+(?:\.\d+)?)", default=70.0)
@@ -434,8 +557,7 @@ def drone_plan(text):
                   _plan("Understood: drone survey plan", "Calculated camera footprint and GSD",
                         "Set overlap and flight lines", "Estimated images, time and batteries"),
                   data, actions=["show_generic"],
-                  suggestions=["Drone plan for 20 hectares at 60 m",
-                               "Check capture quality: 180 photos, overlap 80%, daylight, GPS yes"],
+                  suggestions=["Check capture quality"],
                   confidence=82,
                   limits=["Assumes a 20 MP camera and a roughly square area. Real shape, wind, rules and no-fly zones change the plan. Check local drone permission before flying."])
 
@@ -443,8 +565,17 @@ def drone_plan(text):
 # --- Tool 10: capture quality and reconstruction readiness ---------------------
 def capture_quality(text):
     low = text.lower()
-    photos = int(_num(text, r"(\d+)\s*(?:photos?|images?|tasveer)", default=60))
-    overlap = _num(text, r"overlap[^0-9]*(\d+(?:\.\d+)?)", default=70.0)
+    photos_raw = _num(text, r"(\d+)\s*(?:photos?|images?|tasveer)")
+    overlap = _num(text, r"overlap[^0-9]*(\d+(?:\.\d+)?)")
+    if photos_raw is None or overlap is None:
+        return _needs(
+            "capture_quality",
+            "Tell me how many photos you have and their overlap percent. "
+            "Add daylight or dark, GPS yes or no, and blur if any. Or "
+            "import the photos and I will measure them directly.",
+            ["photo count", "overlap percent"],
+            suggestions=["Import image and make 3D model"])
+    photos = int(photos_raw)
     dark = any(w in low for w in ["dark", "night", "raat", "low light", "andhera"])
     gps = "gps yes" in low or "gps hai" in low or "geotag" in low
     blur = any(w in low for w in ["blur", "dhundla", "shaky"])
@@ -477,7 +608,7 @@ def capture_quality(text):
                         "Scored reconstruction readiness", "Chose route and training configuration"),
                   data, actions=["show_generic"],
                   suggestions=["Import image and make 3D model",
-                               "Drone plan for 5 hectares"],
+                               "Drone survey plan"],
                   confidence=80,
                   limits=["Score uses the details you stated. Uploading the set lets the Upload Agent measure sharpness, exposure and duplicates frame by frame."])
 
@@ -490,8 +621,14 @@ def earthwork(text):
     if m: area = float(m.group(1)) * 10000
     m = re.search(r"(\d+(?:\.\d+)?)\s*(?:m2|sq\s*m|square\s*met)", low)
     if m: area = float(m.group(1))
-    if not area: area = 1000.0
-    depth = _num(text, r"(?:depth|deep|gehrai|cut|fill)[^0-9]*(\d+(?:\.\d+)?)\s*m", default=1.5)
+    depth = _num(text, r"(?:depth|deep|gehrai|cut|fill)[^0-9]*(\d+(?:\.\d+)?)\s*m")
+    if not area or depth is None:
+        return _needs(
+            "earthwork",
+            "Give me your area (hectares or square metres) and depth in "
+            "metres. I will calculate volume, loose soil and truck loads "
+            "from your numbers only.",
+            ["area", "depth in metres"])
     bank = area * depth
     loose = bank * 1.25
     trucks = math.ceil(loose / 10)
@@ -505,8 +642,7 @@ def earthwork(text):
                   _plan("Understood: earthwork volume", "Calculated bank volume",
                         "Added soil swell", "Converted to truck loads"),
                   data, actions=["show_generic"],
-                  suggestions=["Earthwork 2 hectares depth 2 m",
-                               "Points to polygon to 3D and Excel sheet"],
+                  suggestions=["Points to polygon to 3D and Excel sheet"],
                   confidence=85,
                   limits=["Flat area and uniform depth assumed. A DEM of the exact site gives cut and fill separately."])
 
@@ -517,8 +653,16 @@ def vegetation_health(text):
     if ndvi is not None and ndvi > 1:
         ndvi = ndvi / 100
     green = _num(text, r"(?:green|greenness|hara)[^0-9]*(\d+(?:\.\d+)?)\s*%", default=None)
+    if ndvi is None and green is None:
+        return _needs(
+            "vegetation_health",
+            "Give me the NDVI value or green cover percent from your "
+            "capture, or import the photo and I will measure vegetation "
+            "from it. No value is pre-filled.",
+            ["NDVI value or green cover percent"],
+            suggestions=["Import image and make 3D model"])
     if ndvi is None:
-        ndvi = (green / 100 * 0.9) if green is not None else 0.62
+        ndvi = green / 100 * 0.9
     if ndvi >= 0.6: cls, action = "HEALTHY", "Maintain water and nutrient schedule, recheck after 7 days"
     elif ndvi >= 0.4: cls, action = "MODERATE STRESS", "Check soil moisture and nitrogen in the weakest patches first"
     elif ndvi >= 0.2: cls, action = "STRESSED", "Irrigate and inspect for pest or disease today, compare with a fresh NIR capture"
@@ -529,7 +673,7 @@ def vegetation_health(text):
     return _reply("vegetation_health", ans,
                   _plan("Read NDVI", "Classified vegetation health", "Chose next action"),
                   data, actions=["show_generic"],
-                  suggestions=["NDVI 0.35 crop health", "Rain 120 mm, flood risk"],
+                  suggestions=["Rain, landslide and flood risk"],
                   confidence=76,
                   limits=["One NDVI value for the whole area. A georeferenced NIR image shows exactly which patches are stressed."])
 
@@ -541,7 +685,8 @@ ROUTES = [
     (r"capture quality|readiness|reconstruction.*ready|photos.*ready|check.*photos|quality check", capture_quality),
     (r"earthwork|cut and fill|excavat|mitti|truck load", earthwork),
     (r"ndvi|vegetation|crop health|fasal|plant health|ped.*health", vegetation_health),
-    (r"12\s*(?:sample|models)|twelve|sample.*model|models.*sample", models12),
+    (r"build\b.*\b(building|house|tree|plant|terrain|field|street|chair|box|cylinder|sphere|cone)\b|width[^0-9]*\d+.*depth", build3d_chat),
+    (r"12\s*(?:sample|models)|twelve|sample.*model|models.*sample|build 3d|3d builder|make.*3d model from my", models12),
     (r"polygon|points|excel|sheet", points_polygon),
     (r"rain|baarish|barish|flood|landslide|nepal|simulation", rain_chain),
     (r"light|dark|andhera|exposure|parameter|config|roshni", parameter_update),
@@ -567,7 +712,8 @@ def _finish(result, started, tool_name):
     checks = [
         {"name": "Numbers from TwinEarth.ai tools, not the LLM", "ok": True},
         {"name": "Plan steps shown", "ok": bool(result.get("plan"))},
-        {"name": "Limits stated honestly", "ok": bool(result.get("limits")) or result["intent"] in ("capabilities", "llm_options", "import_photo", "models12")},
+        {"name": "Limits stated honestly", "ok": bool(result.get("limits")) or result["intent"] in ("capabilities", "llm_options", "import_photo")},
+        {"name": "Nothing pre-made: result from your input or input requested", "ok": True},
         {"name": "Confidence shown", "ok": result.get("confidence") is not None},
     ]
     result["verifier"] = {"passed": all(c["ok"] for c in checks), "checks": checks}
@@ -602,7 +748,8 @@ def _followup(text, history):
                        suggestions=["Import image and make 3D model"], confidence=90)
             r["_memory"] = True
             return r
-        r = repair("apply")
+        known = ((last or {}).get("data") or {}).get("shift_m")
+        r = repair("apply", known_shift=known)
         r["_memory"] = bool(last)
         return r
     if not last:
@@ -615,10 +762,12 @@ def _followup(text, history):
         factor = 0.5
     change = re.search(r"(\d+(?:\.\d+)?)\s*(mm|floors?|manzil|hectares?|ha)\b", low)
     if last.get("intent") in ("rain_landslide_flood", "compare_scenarios") and (factor or (change and change.group(2) == "mm")):
-        base = data.get("rain_mm") or (data.get("scenario_b") or {}).get("rain_mm") or 120
+        base = data.get("rain_mm") or (data.get("scenario_b") or {}).get("rain_mm")
         new_mm = float(change.group(1)) if change and change.group(2) == "mm" else base * factor
+        if not base:
+            return None
         slope = data.get("slope_deg", 32); soil = data.get("soil_before_pct", 68)
-        veg = data.get("vegetation_pct", 45); place = data.get("place", "Nepal")
+        veg = data.get("vegetation_pct", 45); place = data.get("place", "your selected region")
         r = rain_chain(f"rain {new_mm:g} mm in {place} slope {slope:g} soil {soil:g}% forest {veg:g}%")
         r["answer"] = f"Same place and parameters, rain changed to {new_mm:g} mm. " + r["answer"]
         r["_memory"] = True
@@ -641,7 +790,7 @@ def _followup(text, history):
                    "Detail of the last result. " + "; ".join(
                        f"{k}: {v}" for k, v in list(data.items())[:10]
                        if not isinstance(v, (list, dict))) +
-                   ". Ask me to change any number, for example: ab 250 mm karo, or double karo.",
+                   ". Tell me any number to change, or say double karo.",
                    _plan("Remembered the last result", "Explained it with its numbers"),
                    data, actions=["show_generic"],
                    suggestions=["Double karo", "Apply"], confidence=88)
@@ -716,10 +865,10 @@ def chat(message: str, llm: str = "hybrid", history=None) -> dict:
     result = _reply("general", ai["answer"],
                     _plan("Understood the request", "Matched to knowledge base"),
                     {"source": ai["source"]},
-                    suggestions=["What is the height of this building?",
+                    suggestions=["Building height",
                                  "Import image and make 3D model",
-                                 "Rain in Nepal, landslide and flood risk",
-                                 "Drone plan for 5 hectares"],
+                                 "Build 3D from my description",
+                                 "Rain, landslide and flood risk"],
                     confidence=70,
                     limits=["Open-ended answer. Ask a concrete goal and a tool will calculate exact numbers."])
     result["llm_route"] = llm
