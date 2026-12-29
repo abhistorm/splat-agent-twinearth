@@ -589,7 +589,7 @@ footer{max-width:1180px;margin:auto;padding:1.4rem clamp(.75rem,3vw,1.25rem) 2.6
 </style></head><body>
 <div class=topbar><div class=topbar-in>
 <a class=brand href="#">TwinEarth<span>.ai</span></a>
-<nav><a href="#start">Start Here</a><a href="#allFeatures">All Features</a><a href="#mapSection">Map Twin</a><a href="#lowlight">Low-Light Research</a><a href="#lowlightDemo">Try Analysis</a><a href="#engineRoadmap">3D Engine Plan</a><a href="/web/viewer.html">3D Viewer</a><a href="#colabGeneration">Colab</a></nav>
+<nav><a href="#start">Start Here</a><a href="#allFeatures">All Features</a><a href="#mapSection">Map Twin</a><a href="#lowlight">Low-Light Research</a><a href="#lowlightDemo">Try Analysis</a><a href="#aiModels">AI Models</a><a href="#engineRoadmap">3D Engine Plan</a><a href="/web/viewer.html">3D Viewer</a><a href="#colabGeneration">Colab</a></nav>
 </div></div>
 <header><div class=hero><div>
 <div class=eyebrow>TwinEarth.ai Research Platform</div>
@@ -644,12 +644,53 @@ Click any card to jump straight to it.</p>
 <div class=card><h3>COLMAP / 3DGS Colab Pipeline</h3><p>NIR-first COLMAP poses, SuperPoint + LightGlue fallback, dense MVS, official Gaussian Splatting training, point-cloud metrics only.</p><a class=dl href="#colabGeneration">Open Colab Section</a></div>
 <div class=card><h3>Agents and Tools</h3><p>Research Assistant, Create Reconstruction Job, Pipeline Diagnostics, QA quality gate with PSNR SSIM LPIPS thresholds, flight plan, share links, 3D Tiles merge and diff, API.</p><a class=dl href="#moreTools">Open All Tools</a> <a class=dl href="/docs">API Docs</a></div>
 <div class=card><h3>30-Second Video</h3><p>TwinEarth.ai in 30 seconds: map twin, orthomosaic, live viewer, one-photo model and low-light ten models.</p><a class=dl href="#video30">Watch Video</a></div>
+<div class=card><h3>AI Models, Named Clearly</h3><p>TRELLIS.2, Depth Anything V2, COLMAP, Gaussian Splatting (3DGS), SuperPoint + LightGlue, SAM 2, Grounding DINO, BiRefNet and NIRGB-GS, each with live status. Depth Anything V2 runs in your browser on this page.</p><a class=dl href="#aiModels">See Every AI Model</a></div>
 <div class=card><h3>Cinematic 3D Engine Plan</h3><p>How TwinEarth.ai reaches game-engine quality on the web: AI and deep-learning models, GPU pipeline, viewer technology and the three-phase roadmap.</p><a class=dl href="#engineRoadmap">Read the Plan</a></div>
 </div>
 <div id=video30 style="margin-top:1.2rem"><h3>TwinEarth.ai — 30-Second Video</h3>
 <video controls preload="metadata" poster="/results/realworld/preview_3d_real.jpg" style="width:100%;max-width:960px;border-radius:14px;border:1px solid var(--line);background:#000">
 <source src="/results/twinearth_demo.mp4" type="video/mp4"></video>
 <p><a class=dl href="/results/twinearth_demo.mp4" download>Download 30-Second Video</a></p></div>
+</section>
+
+<section class=card id=aiModels><span class=seclabel>AI Models · Named Clearly</span>
+<h2>Every AI Model in TwinEarth.ai, by Name</h2>
+<p class=lead>No generic names. Every model below says exactly what it is,
+what it does, and whether it is live on this page today, runs in Colab, or
+needs a GPU server.</p>
+<div class=purpose><span><b>Live in your browser today:</b> Depth Anything V2 Small</span><span><b>Live on this server today:</b> 10 route models, multi-cue depth, map twin</span><span><b>GPU / Colab:</b> TRELLIS.2, COLMAP, Gaussian Splatting</span></div>
+<div class=tablewrap><table>
+<tr><th>Model</th><th>What it does</th><th>Status</th><th>Where it runs</th></tr>
+<tr><td><b>TRELLIS.2</b> (4B)</td><td>One photo to a full textured PBR 3D object (GLB) you can turn fully around. MIT licence.</td><td>Planned, GPU worker</td><td>GPU server, NVIDIA 24 GB VRAM, Linux</td></tr>
+<tr><td><b>TripoSR</b></td><td>Fast fallback: one photo to a 3D mesh in seconds. MIT licence.</td><td>Planned fallback</td><td>GPU server, about 6 GB VRAM</td></tr>
+<tr><td><b>Depth Anything V2 Small</b></td><td>AI depth from one photo: real learned depth map, far better than a brightness formula. Apache-2.0.</td><td><b>Working below, try it now</b></td><td>Your browser, WebGPU or WASM, photo never leaves your device</td></tr>
+<tr><td><b>COLMAP</b></td><td>Camera poses and sparse point cloud from many overlapping photos (Structure-from-Motion), then dense MVS.</td><td>Working via Colab pipeline</td><td>Colab GPU today, server GPU next</td></tr>
+<tr><td><b>Gaussian Splatting (3DGS)</b></td><td>Photoreal 3D scene trained from COLMAP poses and photos. Official training code.</td><td>Working via Colab pipeline</td><td>Colab GPU today, server GPU next</td></tr>
+<tr><td><b>SuperPoint + LightGlue</b></td><td>Deep feature matching that survives dark and low-texture photos where SIFT fails. Feeds COLMAP.</td><td>In Colab pipeline as fallback</td><td>Colab / GPU</td></tr>
+<tr><td><b>NIRGB-GS</b></td><td>Low-light formulation: NIR guides geometry, RGB gives colour, NIR-first COLMAP poses.</td><td>Research method on this page</td><td>Colab pipeline</td></tr>
+<tr><td><b>SAM 2</b></td><td>Segmentation: clean object cutout with sharp edges before 3D generation.</td><td>Planned, Phase 1</td><td>Browser or server</td></tr>
+<tr><td><b>Grounding DINO</b></td><td>Finds an object in a photo from a text prompt, for example "the plant".</td><td>Planned, Phase 1</td><td>Browser or server</td></tr>
+<tr><td><b>BiRefNet</b></td><td>Background removal so TRELLIS.2 gets a clean single object.</td><td>Planned, Phase 1</td><td>Browser or server</td></tr>
+<tr><td><b>10 TwinEarth.ai route models</b></td><td>Logistic Regression, Ridge, Gaussian Naive Bayes, kNN, Decision Tree, Random Forest, Gradient Boosting, MLP, RBF Kernel Ridge, KMeans, plus stacking and soft-vote ensemble. Decide RGB, NIR or RGB+NIR capture route.</td><td><b>Live on this page</b></td><td>This server and your browser</td></tr>
+<tr><td><b>LLM orchestrator</b></td><td>Explains the ten-model decision in plain words. Guarded: it never invents numbers, rules fallback if the live model is unreachable.</td><td><b>Live on this page</b></td><td>Server</td></tr>
+<tr><td><b>Multi-cue depth (server)</b></td><td>Centre saliency, colour segmentation, saturation, texture and edge-aware filtering turn one photo into a splat model instantly.</td><td><b>Live on this page</b></td><td>This server</td></tr>
+</table></div>
+<p>Honest rule: a model is only marked live when it actually runs. TRELLIS.2
+needs a 24 GB GPU worker account, so it is labelled planned, not live.
+Depth Anything V2 Small is live right here:</p>
+<div class=card id=depthAnything style="margin-top:1rem">
+<h3>Working Model: Depth Anything V2 Small, in Your Browser</h3>
+<p>Choose one photo and press the button. The AI model (about 27 MB, cached
+after first use) downloads once and runs on your device. You get the AI
+depth map, a 3D point-cloud model in the Live 3D Studio Viewer, and a PLY
+download. Your photo is not uploaded anywhere.</p>
+<input type=file id=daFile accept="image/*">
+<button type=button id=daBtn onclick="window.runDepthAnything&&runDepthAnything()" style="font-weight:800">Run Depth Anything V2</button>
+<div id=daOut><p class=empty>Waiting for a photo. Nothing is prefilled.</p></div>
+</div>
+<div class=cta><a class=primary href="#lowlightDemo">Try One Photo to 3D</a>
+<a class=ghost href="#colabGeneration">Open COLMAP + Gaussian Splatting Colab</a>
+<a class=ghost href="#allModels">See the 10 Route Models</a></div>
 </section>
 <section class="card roadmap" id=engineRoadmap><span class=seclabel>Research Plan · Cinematic 3D</span>
 <h2>Unreal-Quality 3D on the Web: The TwinEarth.ai Model Plan</h2>
@@ -681,11 +722,11 @@ opens in engine projects through ready-made importers.</p>
 <h3 style="margin-top:1.4rem">Which AI, ML and deep-learning model does which job</h3>
 <div class=tablewrap><table>
 <tr><th>Job</th><th>Model family</th><th>What it gives</th><th>Where it runs</th></tr>
-<tr><td>One photo to a full 3D object</td><td>Generative image-to-3D deep model, with a fast fallback model</td><td>Textured PBR mesh (GLB) that can be turned fully around</td><td>GPU server, about 24 GB memory for the best quality</td></tr>
-<tr><td>Depth from one photo</td><td>AI depth-estimation model, small commercial-safe version</td><td>Real measured-style depth map, far better than a formula</td><td>Browser or server</td></tr>
-<tr><td>Many photos to a real reconstruction</td><td>Deep feature matching, then COLMAP camera poses, then Gaussian Splatting training</td><td>True measured 3D scene with point-cloud quality metrics</td><td>GPU server or Colab</td></tr>
-<tr><td>Photo preparation in 2D</td><td>Segmentation model, text-guided object finder, background removal</td><td>Clean object cutout with sharp edges before 3D generation</td><td>Browser or server</td></tr>
-<tr><td>Dark and low-light scenes</td><td>NIR-first deep matching plus the ten TwinEarth.ai route models</td><td>Best capture route decision and geometry that survives darkness</td><td>Website today, GPU for full training</td></tr>
+<tr><td>One photo to a full 3D object</td><td><b>TRELLIS.2</b> (4B, MIT), fast fallback <b>TripoSR</b> (MIT)</td><td>Textured PBR mesh (GLB) that can be turned fully around</td><td>GPU server, about 24 GB memory for the best quality</td></tr>
+<tr><td>Depth from one photo</td><td><b>Depth Anything V2 Small</b> (Apache-2.0) — working in the browser in the AI Models section above</td><td>Real measured-style depth map, far better than a formula</td><td>Browser or server</td></tr>
+<tr><td>Many photos to a real reconstruction</td><td><b>SuperPoint + LightGlue</b> matching, then <b>COLMAP</b> camera poses, then <b>Gaussian Splatting (3DGS)</b> training</td><td>True measured 3D scene with point-cloud quality metrics</td><td>GPU server or Colab</td></tr>
+<tr><td>Photo preparation in 2D</td><td><b>SAM 2</b> segmentation, <b>Grounding DINO</b> text-guided object finder, <b>BiRefNet</b> background removal</td><td>Clean object cutout with sharp edges before 3D generation</td><td>Browser or server</td></tr>
+<tr><td>Dark and low-light scenes</td><td><b>NIRGB-GS</b> formulation, NIR-first <b>SuperPoint + LightGlue</b> matching plus the ten TwinEarth.ai route models</td><td>Best capture route decision and geometry that survives darkness</td><td>Website today, GPU for full training</td></tr>
 <tr><td>Map and city scale twins</td><td>3D Tiles streaming with level-of-detail splats</td><td>Only the visible part of a city loads, so it stays smooth</td><td>Browser viewer</td></tr>
 </table></div>
 <p>Model selection rule: only commercially usable licences enter the product.
@@ -1667,7 +1708,66 @@ load();
  var b=document.getElementById("toTop");
  addEventListener("scroll",function(){b.style.display=scrollY>700?"flex":"none"},{passive:true});
 })();
-</script></body></html>"""
+</script>
+<script>
+window.runDepthAnything=async function(){
+ var inp=document.getElementById('daFile'),f=inp.files&&inp.files[0],out=document.getElementById('daOut');
+ if(!f){out.innerHTML='<p>Please choose a photo first.</p>';return;}
+ out.innerHTML='<p><span class=spin></span> Loading Depth Anything V2 Small in your browser (first time about 27 MB, then cached)…</p>';
+ try{
+  var url=URL.createObjectURL(f);
+  var mod=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+  var device=(navigator.gpu?'webgpu':'wasm');
+  var estimator;
+  try{estimator=await mod.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',{device:device,dtype:device==='webgpu'?'fp16':'q8'});}
+  catch(e1){device='wasm';estimator=await mod.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',{device:'wasm',dtype:'q8'});}
+  out.innerHTML='<p><span class=spin></span> Model ready on '+device.toUpperCase()+'. Estimating AI depth from your photo…</p>';
+  var t0=performance.now();
+  var res=await estimator(url);
+  var secs=((performance.now()-t0)/1000).toFixed(1);
+  var depth=res.depth, pd=res.predicted_depth;
+  var dw=depth.width,dh=depth.height;
+  var dc=document.createElement('canvas');dc.width=dw;dc.height=dh;
+  var dctx=dc.getContext('2d'),dimg=dctx.createImageData(dw,dh);
+  var dd=depth.data, ch=depth.channels||1;
+  for(var i=0;i<dw*dh;i++){var v=dd[i*ch];dimg.data[i*4]=v;dimg.data[i*4+1]=v;dimg.data[i*4+2]=v;dimg.data[i*4+3]=255;}
+  dctx.putImageData(dimg,0,0);
+  // colour photo pixels for the point cloud
+  var img=new Image();await new Promise(function(r,j){img.onload=r;img.onerror=j;img.src=url;});
+  var cc=document.createElement('canvas');cc.width=dw;cc.height=dh;
+  var cctx=cc.getContext('2d');cctx.drawImage(img,0,0,dw,dh);
+  var cdat=cctx.getImageData(0,0,dw,dh).data;
+  var vals=pd&&pd.data?pd.data:null;
+  var mn=1e30,mx=-1e30;
+  if(vals){for(var k=0;k<vals.length;k++){if(vals[k]<mn)mn=vals[k];if(vals[k]>mx)mx=vals[k];}}
+  var step=Math.max(1,Math.floor(Math.max(dw,dh)/220)),pts=[];
+  for(var y=0;y<dh;y+=step)for(var x=0;x<dw;x+=step){
+   var idx=y*dw+x;
+   var d01=vals?((vals[idx]-mn)/Math.max(1e-9,(mx-mn))):(dd[idx*ch]/255);
+   var px=(x/dw-0.5)*10, py=(0.5-y/dh)*10*(dh/dw), pz=d01*3.2;
+   pts.push(px.toFixed(4)+' '+py.toFixed(4)+' '+pz.toFixed(4)+' '+cdat[idx*4]+' '+cdat[idx*4+1]+' '+cdat[idx*4+2]);
+  }
+  var ply='ply\\nformat ascii 1.0\\ncomment TwinEarth.ai Depth Anything V2 Small browser model\\n'+
+   'element vertex '+pts.length+'\\nproperty float x\\nproperty float y\\nproperty float z\\n'+
+   'property uchar red\\nproperty uchar green\\nproperty uchar blue\\nend_header\\n'+pts.join('\\n');
+  try{localStorage.setItem('uploadedPly',ply);}catch(_){}
+  var vf=document.getElementById('llViewer');
+  if(vf&&vf.contentWindow)vf.contentWindow.postMessage({type:'twinearth-ply',ply:ply,label:'Depth Anything V2 AI depth model from your photo'},'*');
+  var plyUrl=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
+  out.innerHTML='<div class=grid><div class=card><h3>Your photo</h3><img src="'+url+'" alt="Your photo"></div>'
+   +'<div class=card><h3>AI depth map — Depth Anything V2</h3><img src="'+dc.toDataURL('image/png')+'" alt="Depth Anything V2 depth map">'
+   +'<p>Bright is nearer, dark is farther. Estimated in '+secs+' s on '+device.toUpperCase()+', on your device.</p></div></div>'
+   +'<p><b>3D model ready: '+pts.length.toLocaleString()+' points</b> from AI depth. It has loaded in the Live 3D Studio Viewer in the Try Analysis section. '
+   +'<a class=dl href="#lowlightDemo">Go to the 3D Viewer</a> '
+   +'<a class=dl href="/web/viewer.html?uploaded=1" target=_blank>Open Full-Screen 3D</a> '
+   +'<a class=dl href="'+plyUrl+'" download="twinearth-depth-anything-v2-model.ply">Download PLY</a></p>'
+   +'<p style="color:var(--mut)">Relative AI depth from one photo, not measured 360-degree reconstruction. For true reconstruction use COLMAP + Gaussian Splatting with many overlapping photos.</p>';
+ }catch(e){
+  out.innerHTML='<p>Depth Anything V2 could not run in this browser: '+(e&&e.message?e.message:e)+'. Try Chrome on desktop or Android, or use the server One Photo to 3D model below, which always works.</p>';
+ }
+};
+</script>
+</body></html>"""
 
 
 @app.get("/", response_class=HTMLResponse)
