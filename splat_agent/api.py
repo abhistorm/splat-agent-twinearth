@@ -457,12 +457,10 @@ async def upload_model(files: list[UploadFile] = File(...)):
             "depth_url": "data:image/png;base64," + base64.b64encode(
                 _depth_png(result.get("depth"))).decode(),
             "ply_gzip_b64": ply_gzip_b64,
-            "ai_summary": ai_agent.ask_ai(
-                "In 2 short lines, tell the user their 3D relief model "
-                "from the uploaded photo is ready, and that a true "
-                "360-degree model needs photos from all sides run "
-                "through the GPU pipeline.",
-                {"points": result["points"]})["answer"],
+            "ai_summary": ("Your 3D relief model from this photo is ready. "
+                           "A true 360-degree model needs overlapping photos "
+                           "from all sides run through the COLMAP + Gaussian "
+                           "Splatting GPU pipeline."),
         }
     raise HTTPException(422, "no readable photo in the upload")
 

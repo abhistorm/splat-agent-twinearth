@@ -97,7 +97,7 @@ def _taper(depth):
 
 
 def photo_to_3d(data: bytes, name: str = "photo",
-                grid: int = 360, depth_scale: float = 13.0) -> dict:
+                grid: int = 300, depth_scale: float = 13.0) -> dict:
     """Return PLY text + preview JPEG bytes + stats for one photo."""
     img = Image.open(io.BytesIO(data)).convert("RGB")
     aspect = img.height / img.width
@@ -146,7 +146,7 @@ def _render_preview(colour: np.ndarray, depth: np.ndarray) -> bytes:
     import matplotlib.pyplot as plt
     
     rows, cols = depth.shape
-    step = max(1, cols // 150)
+    step = max(1, cols // 120)
     d = _taper(_clean_depth(depth[::step, ::step].copy()))
     c = colour[::step, ::step].astype(np.float64) / 255.0
     h, w = d.shape
