@@ -59,7 +59,7 @@ def frame(t: float) -> Image.Image:
         centre(d, "Agentic AI for 3D Gaussian Splatting", 330, h_f)
         centre(d, "From drone photos to a living digital twin — autonomously",
                410, body_f, DIM)
-        centre(d, "Abhinav Gupta · IIT Patna", 500, small_f, DIM)
+        centre(d, "TwinEarth", 500, small_f, DIM)
         return fade(img, t, 0, 6)
 
     if t < 16:                                           # architecture

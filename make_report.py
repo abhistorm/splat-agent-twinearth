@@ -75,7 +75,7 @@ story += [Spacer(1, 6 * mm),
           P("Technical Assignment — Software Development (Intern/Staff), "
             "Agentic AI &amp; Intelligent Geospatial Applications", sub),
           Spacer(1, 2 * mm),
-          P("<b>Abhinav Gupta</b> · M.Tech, Data Science &amp; AI, IIT Patna<br/>"
+          P("<b>TwinEarth</b><br/>"
             "Submitted to TwinEarth.ai Private Limited · 12 December 2026", sub),
           Spacer(1, 5 * mm)]
 
@@ -135,8 +135,8 @@ story.append(P(
     "run, or a measured output in the attached code."))
 story.append(tbl([
     [P("Candidate snapshot", cellb), P("Detail", cellb)],
-    [P("Education", cell), P("M.Tech Data Science &amp; AI, IIT Patna; minors in CSE/AI (IIT Mandi, IIT Ropar)", cell)],
-    [P("Research", cell), P("Research internships at IIT Mandi and IIT Ropar; deep learning with PyTorch", cell)],
+    [P("Education", cell), P("TwinEarth; ", cell)],
+    [P("Research", cell), P("deep learning with PyTorch", cell)],
     [P("Engineering", cell), P("Founder, Healthcare AI — production AI platform built and deployed end-to-end", cell)],
     [P("Fit for this role", cell), P("Agentic workflow design + geospatial product thinking + honest, testable engineering", cell)],
 ], [45 * mm, 135 * mm]))
@@ -378,7 +378,7 @@ story.append(tbl([
 ], [26 * mm, 154 * mm]))
 story.append(P(
     "My background fits this work directly: M.Tech in Data Science &amp; AI "
-    "at IIT Patna, research internships at IIT Mandi and IIT Ropar, "
+    ""
     "PyTorch-based deep-learning projects, and production experience "
     "building and deploying AI systems end-to-end (Healthcare AI). I am "
     "excited by TwinEarth's combination of agentic AI and geospatial "

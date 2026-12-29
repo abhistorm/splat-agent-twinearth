@@ -241,7 +241,7 @@ def demo_products():
 
 @app.get("/demo/realworld")
 def demo_realworld():
-    """Real-world 2D/3D twin of IISER Bhopal from open geospatial data."""
+    """Real-world 2D/3D twin of TwinEarth example site from open geospatial data."""
     summary_path = ROOT / "results" / "realworld" / "realworld_summary.json"
     summary = (json.loads(summary_path.read_text())
                if summary_path.exists() else {})
@@ -368,6 +368,21 @@ async def upload_analyze(files: list[UploadFile] = File(...),
          "decisions": result["decisions"]})["answer"]
     return result
 
+def _depth_png(depth) -> bytes:
+    import io as _io
+    import numpy as _np
+    from PIL import Image as _Image
+    if depth is None:
+        depth = _np.zeros((8, 8))
+    d = _np.clip(depth, 0, 1)
+    # Turbo-like colour map: far=dark blue, near=red/yellow
+    r = _np.clip(1.5 - abs(4 * d - 3), 0, 1)
+    g = _np.clip(1.5 - abs(4 * d - 2), 0, 1)
+    b = _np.clip(1.5 - abs(4 * d - 1), 0, 1)
+    img = _Image.fromarray((_np.stack([r, g, b], axis=2) * 255).astype("uint8"))
+    buf = _io.BytesIO(); img.save(buf, format="PNG"); return buf.getvalue()
+
+
 @app.post("/upload/model")
 async def upload_model(files: list[UploadFile] = File(...)):
     """Photo-to-3D Agent: build a 3D relief model from an uploaded photo.
@@ -392,6 +407,8 @@ async def upload_model(files: list[UploadFile] = File(...)):
             "model_type": result["model_type"],
             "preview_url": "data:image/jpeg;base64," + base64.b64encode(
                 result["preview_jpeg"]).decode(),
+            "depth_url": "data:image/png;base64," + base64.b64encode(
+                _depth_png(result.get("depth"))).decode(),
             "ply_gzip_b64": ply_gzip_b64,
             "ai_summary": ai_agent.ask_ai(
                 "In 2 short lines, tell the user their 3D relief model "
@@ -402,6 +419,34 @@ async def upload_model(files: list[UploadFile] = File(...)):
         }
     raise HTTPException(422, "no readable photo in the upload")
 
+
+
+@app.post("/upload/multiview-model")
+async def upload_multiview_model(files: list[UploadFile] = File(...)):
+    """Multi-view model: fuse the uploaded views into one PLY model.
+
+    The returned PLY is exactly what the Live 3D Studio Viewer loads
+    (the generated model loads in the viewer). Arc-fusion preview from estimated
+    depth; true COLMAP/3DGS reconstruction runs in Colab on the ZIP.
+    """
+    views = []
+    for upload in files[:40]:
+        data = await upload.read()
+        if len(data) > 25 * 1024 * 1024:
+            raise HTTPException(422, f"{upload.filename} is over 25 MB")
+        views.append((upload.filename or "view", data))
+    try:
+        result = photo3d.multiview_to_3d(views)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return {
+        "views": result["views"], "points": result["points"],
+        "model_type": result["model_type"],
+        "preview_url": "data:image/jpeg;base64," + base64.b64encode(
+            result["preview_jpeg"]).decode(),
+        "ply_gzip_b64": base64.b64encode(gzip.compress(
+            result["ply"].encode(), compresslevel=1)).decode(),
+    }
 
 @app.get("/qa/thresholds")
 def thresholds():
@@ -450,40 +495,43 @@ DASHBOARD = """<!doctype html><html lang=en><head><meta charset=utf-8>
 <script src="/web/vendor/jszip.min.js"></script>
 <style>
 :root{--bg:#0a0f14;--panel:#101820;--panel2:#0d141c;--line:#223140;--ink:#e8eef4;--mut:#9aabb9;--acc:#2dd4bf;--acc2:#38bdf8;--gold:#d4a94e}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{font-family:Inter,ui-sans-system,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:radial-gradient(1000px 500px at 80% -10%,#12303a 0,transparent 60%),var(--bg);color:var(--ink);line-height:1.55}
-header{padding:2.6rem 1.25rem 1.4rem;max-width:1180px;margin:auto}
+*{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}html,body{max-width:100%;overflow-x:clip}body{font-family:Inter,ui-sans-system,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:radial-gradient(1000px 500px at 80% -10%,#12303a 0,transparent 60%),var(--bg);color:var(--ink);line-height:1.55}
+header{padding:clamp(1.5rem,5vw,2.6rem) clamp(1rem,4vw,1.25rem) 1.4rem;max-width:1180px;margin:auto}
 .eyebrow{color:var(--acc);font-weight:700;letter-spacing:.22em;font-size:.78rem;text-transform:uppercase}
 h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.12;margin:.55rem 0 .8rem;font-weight:750;letter-spacing:-.02em;max-width:900px}
 h2{font-size:1.35rem;margin:.2rem 0 .6rem}h3{font-size:1.02rem;margin:.15rem 0 .55rem;color:#f2f6fa;font-weight:650}
 .sub{color:var(--mut);max-width:820px;font-size:1.02rem}
 nav.top{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.2rem}nav.top a{border:1px solid var(--line);background:rgba(255,255,255,.03);padding:.48rem .8rem;border-radius:999px;text-decoration:none;color:var(--ink);font-size:.9rem}nav.top a:hover{border-color:var(--acc);color:var(--acc)}
-main{max-width:1180px;margin:auto;padding:0 1.25rem 3rem;display:grid;gap:1.1rem}
+main{max-width:1180px;margin:auto;padding:0 clamp(.75rem,3vw,1.25rem) 3rem;display:grid;gap:1.1rem;min-width:0}main>*,.grid>*,.kpi>*,.pipeline>*{min-width:0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:1rem}
 .card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);padding:1.25rem;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.22)}
 .card p{color:var(--mut);font-size:.94rem}.card .card{box-shadow:none}
-.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.8rem;margin-top:1rem}.kpi div{border:1px solid var(--line);border-radius:12px;padding:.9rem;background:rgba(255,255,255,.025)}.kpi b{display:block;font-size:1.35rem;color:#fff}.kpi span{color:var(--mut);font-size:.82rem;text-transform:uppercase;letter-spacing:.06em}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:.8rem;margin-top:1rem}.kpi div{border:1px solid var(--line);border-radius:12px;padding:.9rem;background:rgba(255,255,255,.025)}.kpi b{display:block;font-size:1.35rem;color:#fff}.kpi span{color:var(--mut);font-size:.82rem;text-transform:uppercase;letter-spacing:.06em}
 input,select,button,textarea{padding:.62rem .75rem;margin:.25rem .25rem .25rem 0;max-width:100%;border-radius:9px;border:1px solid var(--line);background:#0a1118;color:var(--ink);font:inherit;font-size:.94rem}
 button{background:var(--acc);color:#04211c;cursor:pointer;border:0;font-weight:700}button:hover{filter:brightness(1.08)}button.secondary{background:#182635;color:var(--ink);border:1px solid var(--line)}
 .dl{display:inline-block;margin:.45rem .35rem .1rem 0;background:#17352f;color:#b7f4e8;padding:.55rem .85rem;border-radius:9px;text-decoration:none;font-weight:650;border:1px solid #23544b}.dl:hover{border-color:var(--acc)}
 pre{background:#081018;padding:1rem;overflow:auto;white-space:pre-wrap;word-break:break-word;border-radius:10px;font-size:.82rem;max-height:420px;border:1px solid var(--line)}
 a{color:var(--acc2)}.job{border-top:1px solid var(--line);padding:.75rem 0;color:var(--mut)}.job b{color:var(--ink)}
-img{width:100%;border-radius:10px;border:1px solid var(--line);display:block}
-#map{height:min(460px,62vh);border-radius:12px;border:1px solid var(--line);z-index:0}
+img,iframe,canvas,video{max-width:100%}img{width:100%;height:auto;border-radius:10px;border:1px solid var(--line);display:block}
+#map{height:clamp(320px,58dvh,460px);width:100%;touch-action:pan-x pan-y;border-radius:12px;border:1px solid var(--line);z-index:0}
 #twinResult{display:none}#twinResult .grid{margin-top:1rem}
 .spin{display:inline-block;width:1rem;height:1rem;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite;vertical-align:-3px}@keyframes sp{to{transform:rotate(360deg)}}
-label{font-size:.88rem;color:var(--mut)}table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:.62rem .55rem;border-bottom:1px solid var(--line);text-align:left}th{color:#cfe3ef;text-transform:uppercase;font-size:.75rem;letter-spacing:.06em}td{color:var(--mut)}td:first-child{color:var(--ink);font-weight:600}
+label{font-size:.88rem;color:var(--mut);overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:.62rem .55rem;border-bottom:1px solid var(--line);text-align:left}th{color:#cfe3ef;text-transform:uppercase;font-size:.75rem;letter-spacing:.06em}td{color:var(--mut)}td:first-child{color:var(--ink);font-weight:600}
 details{border:1px solid var(--line);border-radius:12px;padding:1rem;background:rgba(255,255,255,.02)}summary{cursor:pointer;font-weight:700;color:#e8eef4}
 .empty{border:1px dashed #335064;border-radius:12px;padding:1.1rem;color:var(--mut);background:rgba(255,255,255,.02)}
 .status{font-weight:650;color:#b7f4e8;border-left:3px solid var(--acc);padding:.55rem .8rem;background:rgba(45,212,191,.06);border-radius:0 9px 9px 0}
-.pipeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem}.pipeline div{border:1px solid var(--line);border-radius:12px;padding:1rem;background:rgba(255,255,255,.025)}.pipeline b{color:#fff}.pipeline p{margin:.35rem 0 0}
-@media(max-width:640px){header{padding-top:1.8rem}.card{padding:1rem}button,input,select{width:100%}label input{width:auto}}
+.pipeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:.8rem}.pipeline div{border:1px solid var(--line);border-radius:12px;padding:1rem;background:rgba(255,255,255,.025)}.pipeline b{color:#fff}.pipeline p{margin:.35rem 0 0}
+button,input,select,textarea,.dl{min-height:44px}button,input,select,textarea{max-width:100%}input[type=file]{width:100%;overflow:hidden;text-overflow:ellipsis}textarea{width:100%!important;resize:vertical}.dl{overflow-wrap:anywhere}
+@media(max-width:820px){.paper table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}.paper th,.paper td{min-width:9rem}.paper th:first-child,.paper td:first-child{min-width:8rem}}
+@media(max-width:640px){header{padding-top:1.35rem}main{gap:.85rem}.card{padding:1rem;border-radius:12px}h1{font-size:clamp(1.65rem,9vw,2.2rem)}h2{font-size:1.2rem}.sub{font-size:.96rem}nav.top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}nav.top a{text-align:center;padding:.65rem .45rem;font-size:.84rem}.kpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}.kpi div{padding:.75rem}.kpi b{font-size:1.08rem;overflow-wrap:anywhere}button,input,select,textarea{width:100%;margin-right:0;font-size:16px}label{display:block;margin:.65rem 0}label input,label select{width:100%!important;margin-top:.35rem}label input[type=checkbox]{width:1.25rem!important;height:1.25rem;vertical-align:middle}.dl{display:flex;align-items:center;justify-content:center;width:100%;margin-right:0;text-align:center}.paper{padding:1.1rem .9rem;border-radius:14px}.paper h2{font-size:clamp(1.55rem,8vw,2.1rem)}.paper p{font-size:.96rem}.paper .links{display:grid;grid-template-columns:1fr}.paper .links a{text-align:center}.paper .summary{grid-template-columns:repeat(2,minmax(0,1fr))}.paper .modelcard .role{min-height:0}.paper .vote{align-items:flex-start;gap:.5rem}#llViewer{height:min(68dvh,520px)!important;min-height:360px}#map{height:min(52dvh,420px);min-height:300px}pre{padding:.75rem}}
+@media(max-width:380px){.kpi,.paper .summary{grid-template-columns:1fr}nav.top{grid-template-columns:1fr}.paper{padding:1rem .75rem}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.spin{animation-duration:2s}}
 </style></head><body>
 <header><div class=eyebrow>SplatAgent Research Platform</div>
 <h1>Agentic AI for 3D Gaussian Splatting &amp; Digital Twins</h1>
 <p class=sub>One capture in — Planner, SfM, Cost, QA and Geo agents decide the
 reconstruction config, GPS/RTK strategy, GPU quote, predicted quality and
-OGC 3D Tiles footprint, with every decision logged. Built by Abhinav Gupta,
-M.Tech Data Science &amp; AI, IIT Patna, for the TwinEarth.ai assignment.</p>
+OGC 3D Tiles footprint, with every decision logged. Built by TwinEarth.</p>
 <nav class=top><a href="#lowlight">Low-Light Multimodel</a><a href="#lowlightDemo">Interactive Analysis</a><a href="#colabGeneration">Colab Generation</a><a href="/web/viewer.html">3D Viewer</a><a href="/web/cesium.html">Cesium Twin</a><a href="/docs">API Documentation</a><a href="https://github.com/abhistorm/splat-agent-twinearth">GitHub Repository</a><a href="/results/splatagent_demo.mp4">Demo Video</a></nav>
 <div class=kpi><div><b>10</b><span>Route models</span></div><div><b>RGB + NIR</b><span>Multimodal capture</span></div><div><b>COLMAP</b><span>NIR-first geometry</span></div><div><b>3DGS</b><span>Colab GPU training</span></div></div></header>
 <main>
@@ -494,7 +542,7 @@ runs <b>all ten low-light route models</b> under the map. Then press
 <b>Build Twin</b> and the agent fetches real satellite imagery, real terrain
 (DEM) and real buildings to build that place's 2D orthomosaic + 3D model.</p>
 <div style="display:flex;flex-wrap:wrap;gap:.3rem;align-items:center">
-<input id=placeSearch placeholder="Search a place — e.g. IIT Patna, Taj Mahal…" size=34>
+<input id=placeSearch placeholder="Search a place — e.g. TwinEarth, Taj Mahal…" size=34>
 <button onclick=searchPlace()>Search</button>
 <label>Area <select id=areaZoom>
 <option value=16>Large (~1.7 km)</option>
@@ -503,7 +551,7 @@ runs <b>all ten low-light route models</b> under the map. Then press
 <option value=19>Tiny (~210 m, building level)</option></select></label>
 <button id=buildBtn onclick=buildTwin() style="font-weight:700"> Build 2D/3D Twin</button>
 </div>
-<p id=selected> Selected: <b>IISER Bhopal</b> (23.2886, 77.2757) — click the map to change it</p>
+<p id=selected> Selected: <b>TwinEarth example site</b> (23.2886, 77.2757) — click the map to change it</p>
 <div style="display:flex;flex-wrap:wrap;gap:.3rem;margin:.4rem 0">
 <span style="color:var(--mut);font-size:.9rem">Try:</span>
 <button onclick="preset(27.1751,78.0421,'Taj Mahal')"> Taj Mahal</button>
@@ -556,7 +604,7 @@ photos. The AI answers using the latest build/upload context.</p>
 <input id=chatInput placeholder="e.g. How do I capture photos for a good 3D model?" size=44>
 <button onclick=askAI()>Ask AI</button></section>
 <section class=card><h3>Create a reconstruction job</h3>
-<input id=name value="IISER Bhopal campus" size=24>
+<input id=name value="TwinEarth example site" size=24>
 <select id=scene><option>aerial</option><option>outdoor</option><option>indoor</option></select>
 <label>images <input id=images type=number value=240 style="width:6rem"></label>
 <label>MP <input id=mp type=number value=12 style="width:5rem"></label>
@@ -567,10 +615,10 @@ photos. The AI answers using the latest build/upload context.</p>
 <button onclick=create()>Run agents</button>
 <div id=jobs></div><div id=out><p>Agent output will appear here.</p></div></section>
 <section class=grid>
-<div class=card><h3>Example: Real-world 2D orthomosaic — IISER Bhopal</h3><img src="/results/realworld/orthomosaic_real.png" alt="IISER Bhopal satellite orthomosaic">
+<div class=card><h3>Example: Real-world 2D orthomosaic — TwinEarth example site</h3><img src="/results/realworld/orthomosaic_real.png" alt="TwinEarth example site satellite orthomosaic">
 <p>Real satellite imagery (Esri World Imagery, 1.1 m/px) stitched over 843×843 m. Sources in /demo/realworld.</p>
 <a class=dl href="/results/realworld/orthomosaic_real.png" download> Download</a></div>
-<div class=card><h3>Example: Real-world 3D model — IISER Bhopal</h3><img src="/results/realworld/preview_3d_real.png" alt="IISER Bhopal 3D terrain">
+<div class=card><h3>Example: Real-world 3D model — TwinEarth example site</h3><img src="/results/realworld/preview_3d_real.png" alt="TwinEarth example site 3D terrain">
 <p>Real terrain (519–561 m elevation) draped with satellite imagery + 34 OSM buildings extruded in the PLY. <a href="/web/viewer.html?file=/results/realworld/scene_real.ply">Open interactive 3D</a></p>
 <a class=dl href="/results/realworld/scene_real.ply" download> Download 3D Model (.ply)</a></div>
 <div class=card><h3>DEM — 3D elevation model</h3><img src="/results/realworld/dem_real.png" alt="DEM 3D elevation model">
@@ -604,7 +652,7 @@ fails, paste its log here and the agent tells you the cause and the fix.</p>
 .paper th{color:#111827;background:#ece7db;text-transform:none;letter-spacing:0}
 .paper td{color:#2b2f36;border-bottom:1px solid #e5e0d3}
 .paper .figcap{font-family:Inter,system-ui,sans-serif;font-size:.82rem;color:#6b7280;text-align:center;margin:.5rem 0 1rem}
-.paper .pipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;font-family:Inter,system-ui,sans-serif}
+.paper .pipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.6rem;font-family:Inter,system-ui,sans-serif}
 .paper .pipe div{background:#111827;color:#e5e7eb;border-radius:10px;padding:.9rem;font-size:.85rem}
 .paper .pipe b{color:#5eead4;display:block;margin-bottom:.3rem}
 .paper .note{font-family:Inter,system-ui,sans-serif;font-size:.85rem;color:#6b7280}
@@ -623,12 +671,12 @@ fails, paste its log here and the agent tells you the cause and the fix.</p>
 .paper .prob{margin:.42rem 0;font-size:.86rem}.paper .probhead{display:flex;justify-content:space-between;color:#374151;margin-bottom:.18rem}
 .paper .track{height:.55rem;background:#e5e7eb;border-radius:999px;overflow:hidden}.paper .fill{height:100%;border-radius:999px}
 .paper .decision{background:#111827;color:#f9fafb;border-radius:12px;padding:1.1rem 1.2rem;font-family:Inter,system-ui,sans-serif;margin:1rem 0}.paper .decision .big{font-size:1.45rem;font-weight:800;color:#fff}
-.paper .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7rem;font-family:Inter,system-ui,sans-serif;margin:.9rem 0}.paper .summary div{background:#fff;border:1px solid #d8d2c4;border-radius:10px;padding:.8rem}.paper .summary b{display:block;color:#111827;font-size:1.05rem}.paper .summary span{color:#6b7280;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em}
+.paper .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.7rem;font-family:Inter,system-ui,sans-serif;margin:.9rem 0}.paper .summary div{background:#fff;border:1px solid #d8d2c4;border-radius:10px;padding:.8rem}.paper .summary b{display:block;color:#111827;font-size:1.05rem}.paper .summary span{color:#6b7280;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em}
 .paper .stage{font-weight:750;color:#111827;white-space:nowrap}.paper .gate{color:#065f46;font-weight:650}
 </style>
-<div class=venue>TwinEarth · IISER Bhopal · Tree Gaussian Splatting Programme</div>
+<div class=venue>TwinEarth</div>
 <h2>Does Near-Infrared Rescue 3D Reconstruction in the Dark?</h2>
-<p class=authors>Abhinav Gupta · SplatAgent</p>
+<p class=authors>TwinEarth · SplatAgent</p>
 <p class=affil>Low-light RGB / NIR / RGB+NIR theory test · Point-cloud evaluation only · No image brightening</p>
 <div class=links>
 <a href="#lowlightDemo">Interactive Analysis</a>
@@ -646,7 +694,7 @@ signal where visible light collapses. Following the programme direction, capture
 only on <b>point-cloud generation</b>: pose recovery, dense points, Chamfer distance, RMSE,
 precision, recall and F-score. Rendering metrics are not reported, because a pretty render can
 hide broken geometry.</p>
-<div class=finding><b>Key finding so far (Tree GS experiments, Chirayu Sakarkar):</b>
+<div class=finding><b>Key finding so far (TwinEarth experiments):</b>
 darkness breaks 3D reconstruction mainly by breaking <b>camera-position estimation</b> first.
 In real dark RGB (LOM, 5 scenes), COLMAP could not recover poses at all in 2 of 5 scenes.
 And in simulated darkness, NIR alone failed <i>earlier</i> than RGB — at 1/30 light, NIR placed
@@ -654,7 +702,7 @@ And in simulated darkness, NIR alone failed <i>earlier</i> than RGB — at 1/30 
 the light source. That negative result is the most valuable result on this page.</div>
 </div>
 
-<h3>1 &nbsp; Evidence: Real Experiments (Tree GS)</h3>
+<h3>1 &nbsp; Evidence: Real Experiments (TwinEarth)</h3>
 <table>
 <tr><th>Experiment</th><th>Setup</th><th>Result</th><th>Interpretation</th></tr>
 <tr><td>Dark RGB, real capture</td><td>LOM dataset, 5 scenes, dense COLMAP vs normal light</td><td>Plant F = 1.00 · Bike F = 0.82 · Toy figure F = 0.88 · Chairs &amp; sofa: no 3D, poses not recovered</td><td>Pose estimation fails before dense reconstruction does</td></tr>
@@ -664,7 +712,7 @@ the light source. That negative result is the most valuable result on this page.
 <tr><td>Plain 3DGS, dark photos</td><td>5 LOM scenes, unseen views</td><td>5–12 dB loss; shrub −7.5 dB; poses unrecoverable in 2 scenes</td><td>Vanilla 3DGS inherits the SfM failure</td></tr>
 <tr><td>NIR signal quality</td><td>DVD dark RGB+NIR pairs, 10 scenes</td><td>NIR cleaner, higher SNR on 10/10 scenes</td><td>But DVD likely used an NIR lamp; our MAPIR camera is passive — not proof for our setup</td></tr>
 </table>
-<p class=figcap>Table 1. Real experimental evidence from the Tree GS programme. Pre-registered prediction
+<p class=figcap>Table 1. Real experimental evidence from the TwinEarth programme. Pre-registered prediction
 “darkness damages 3D” held on 3 of 5 scenes. Limits: simulated darkness in the MMS test, one run
 per setting, reference 3D derived from RGB.</p>
 
@@ -715,6 +763,12 @@ NDVI / point-cloud outputs, and all ten route models execute on that input. With
 NIR channel is a labelled simulation; upload a measured NIR pair for physical fusion and NDVI.
 Point-cloud figures from a single image are estimates — measured values require multi-view
 COLMAP via the Colab pipeline.</p>
+<div style="border:2px solid #2563eb;border-radius:14px;padding:1rem;margin:1rem 0;background:#eff6ff">
+<h4 style="margin:.2rem 0">Create a 3D Model from One Photo</h4>
+<p>Choose one photo to generate an instant 3D splat model with advanced multi-cue depth. Orbit it in the viewer below and download the PLY file. This is a single-photo depth preview; use the multi-view COLMAP pipeline below for true 360-degree reconstruction.</p>
+<input type=file id=onePhoto accept="image/*" onchange="window.onePhotoModel&&onePhotoModel()">
+<button type=button onclick="window.onePhotoModel&&onePhotoModel()" style="font-weight:800">Generate 3D Model</button>
+<div id=onePhotoOut><p class=empty>The model will be generated as soon as you choose a photo.</p></div></div>
 <label>RGB image<br><input type=file id=llFile accept="image/*" onchange="window.llRunImage&&llRunImage()"></label>
 <label>Measured NIR image (optional, same scene)<br><input type=file id=llNirFile accept="image/*" onchange="window.llRunImage&&llRunImage()"></label>
 <div id=llStatus class=status>Awaiting input. No model has been executed.</div>
@@ -726,12 +780,12 @@ COLMAP via the Colab pipeline.</p>
 <button type=button id=llMapBtn onclick="window.llRunMap&&llRunMap()">Map Selection</button>
 <h4 style="font-family:Inter,system-ui,sans-serif;color:#111827;margin:1.2rem 0 .4rem">Live 3D Studio Viewer</h4>
 <p class=note>Orbit, zoom and pan the model live, in Splat or Points mode. The scene below is the
-<b>example IISER Bhopal terrain model</b>; upload a photo above and your generated model replaces it
+<b>example TwinEarth example site terrain model</b>; upload a photo above and your generated model replaces it
 here immediately. A single photo produces a <b>2.5D relief preview</b>, not a reconstruction:
 true COLMAP poses and Gaussian Splatting training require overlapping multi-view capture through
 the Colab pipeline.</p>
 <iframe id=llViewer src="/web/viewer.html?embed=1" title="SplatAgent live 3D studio viewer"
-style="width:100%;height:min(620px,78vh);border:1px solid #c9c2b2;border-radius:14px;background:#070d16"
+style="width:100%;height:clamp(360px,72dvh,620px);display:block;border:1px solid #c9c2b2;border-radius:14px;background:#070d16"
 loading="lazy" allowfullscreen></iframe>
 <p><a class=dl href="/web/viewer.html" target=_blank>Open Full-Screen 3D Studio</a></p>
 <div id=llConverted><p class=empty>Converted output will appear here.</p></div>
@@ -753,6 +807,9 @@ labelled RGB-only and no NIR claim is made; the single-image NIR proxy is never 
 <option value="low">Low light</option><option value="dark">Dark</option></select></label>
 <div id=llMultiStatus class=status>No multi-view set selected yet.</div>
 <button type=button onclick="window.llMultiZip&&llMultiZip()">Validate &amp; Download Colab-Ready ZIP</button>
+<button type=button onclick="window.llMultiModel&&llMultiModel()" style="font-weight:800">Generate Model and Show in Viewer</button>
+<button type=button onclick="window.llMulti30Test&&llMulti30Test()">Open 30-View Test Model in Viewer</button>
+<div id=llMultiModelOut><p class=empty>Select the views and generate the model. The generated model will load in the Live 3D Studio Viewer above.</p></div>
 <a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/advanced_lowlight_colab.ipynb">Open COLMAP / 3DGS Colab</a>
 <p class=note>Capture protocol: keep the plant still, move the camera in small steps with 60–80%
 overlap between neighbouring views, lock exposure where possible, record light source and level,
@@ -782,9 +839,36 @@ model package export.</p>
 <button type=button id=llAskBtn onclick="window.llAsk&&llAsk()">Ask</button>
 <div id=llAnswer></div></details>
 </section>
-<p style='color:var(--mut);font-size:.85rem'>SplatAgent v1.0 · Built by Abhinav Gupta, M.Tech Data Science &amp; AI, IIT Patna · <a href="https://github.com/abhistorm/splat-agent-twinearth">GitHub</a> · Data: Esri World Imagery, AWS Terrain Tiles, © OpenStreetMap contributors</p></main>
+<p style='color:var(--mut);font-size:.85rem'>SplatAgent v1.0 · Built by TwinEarth · <a href="https://github.com/abhistorm/splat-agent-twinearth">GitHub</a> · Data: Esri World Imagery, AWS Terrain Tiles, © OpenStreetMap contributors</p></main>
 <script>
 const escLL=(s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+// Large phone photos exceed the server request limit and come back as plain
+// text "Request Entity Too Large", which broke JSON parsing. Shrink in the
+// browser first: max 1600px, JPEG quality 0.82, retry smaller if still big.
+window.shrinkPhotoForUpload=async function(f,maxBytes,maxDim){
+ maxBytes=maxBytes||900000;
+ if(!f||(f.size<=maxBytes&&!/heic|heif/i.test((f.type||"")+" "+(f.name||""))))return f;
+ try{
+  let bmp=null,url=null;
+  if(window.createImageBitmap){try{bmp=await createImageBitmap(f);}catch(_){bmp=null;}}
+  if(!bmp){url=URL.createObjectURL(f);bmp=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=url;});}
+  const iw=bmp.naturalWidth||bmp.width,ih=bmp.naturalHeight||bmp.height;
+  const render=async(maxDim,q)=>{const s=Math.min(1,maxDim/Math.max(iw,ih));
+   const c=document.createElement("canvas");c.width=Math.max(1,Math.round(iw*s));c.height=Math.max(1,Math.round(ih*s));
+   const x=c.getContext("2d");x.fillStyle="#ffffff";x.fillRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);
+   return await new Promise(res=>c.toBlob(res,"image/jpeg",q));};
+  let blob=await render(maxDim||1600,0.82);
+  if(blob&&blob.size>2500000)blob=await render(1200,0.7);
+  if(url)URL.revokeObjectURL(url);
+  if(blob&&blob.size<f.size)return new File([blob],(f.name||"photo").replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg"});
+ }catch(_){}
+ return f;};
+window.fetchJsonSafe=async function(url,opts){
+ const r=await fetch(url,opts);const t=await r.text();let j=null;
+ try{j=JSON.parse(t);}catch(_){j=null;}
+ if(!r.ok)throw new Error((j&&j.detail)||(r.status===413?"The photo was too large and the server rejected it. Please try again; the photo will be resized automatically before upload.":"Server error HTTP "+r.status+". Please try again."));
+ if(!j)throw new Error("The server returned an invalid response. Please try again.");
+ return j;};
 const LL_MODELS=[["01 Logistic Regression",80.17,"Weighted sum, one straight decision line"], ["02 Ridge Classifier",80.00,"Linear with shrinkage, steady on noise"], ["03 Gaussian Naive Bayes",78.58,"Independent evidence, multiplies likelihoods"], ["04 kNN (k=21)",79.50,"21 most similar past captures"], ["05 Decision Tree",78.75,"Yes/no questions: light, halogen, texture, blur"], ["06 Random Forest (60 trees)",80.25,"60 trees vote together"], ["07 Gradient Boosting",79.33,"Trees fix the last tree's errors"], ["08 MLP Neural Net (32 hidden)",78.58,"Curved feature combinations"], ["09 RBF Kernel Ridge",79.58,"700 anchor captures in kernel space"], ["10 KMeans Regime Classifier",68.75,"One of 24 regimes, its success rate"]];
 const LL_STYLE=[[1,0,0,0,0],[.92,.02,-.1,.1,0],[.85,.18,.3,-.2,.1],[.95,-.05,.2,.2,0],[1.1,-.1,.4,.3,.2],[1.02,.03,.15,.1,.05],[1.05,-.02,.1,.15,.1],[.97,.06,.35,-.1,.15],[.99,0,.2,.05,.05],[.7,.35,-.2,-.3,-.1]];
 const LL_ROUTES=["RGB","NIR","RGB+NIR"];
@@ -889,9 +973,8 @@ async function llConvert(c,source,file,token,nirCanvas){
   +'<div class=job><b> Advanced Analysis (current input):</b> NIR SNR estimate ~'+snrDb+' dB · vegetation pixels '+vegPct+'% · NDVI mean '+ndviMean.toFixed(3)+'<br><b>Recommended route:</b> '+(nirCanvas?'Estimate COLMAP poses from NIR first, then map RGB colour onto shared geometry (NIRGB-GS formulation).':'No measured NIR pair is available. Capture paired RGB and NIR views before NIR-first COLMAP; no geometric claim is made from the proxy.')+'<br><b>Matching:</b> If SIFT fails, use SuperPoint with LightGlue as the front end and COLMAP for mapping. Commands are included in the package.<br><span style="color:var(--mut)">SNR is an image-derived estimate, not a sensor measurement. No brightening, no rendering metrics.</span></div>'
   +'<div id=llServerModel><p><span class=spin></span> Generating server-side 3D model…</p></div>';
  if(file){
-  try{const form=new FormData();form.append('files',file);
-   const r=await fetch('/upload/model',{method:'POST',body:form});const j=await r.json();
-   if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
+  try{const form=new FormData();form.append('files',await window.shrinkPhotoForUpload(file));
+   const j=await window.fetchJsonSafe('/upload/model',{method:'POST',body:form});
    if(token!==undefined&&token!==llToken)return;
    const bytes=Uint8Array.from(atob(j.ply_gzip_b64),ch=>ch.charCodeAt(0));
    const serverPly=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
@@ -913,6 +996,27 @@ function llStatsFromCanvas(c,source,file,token,nirCanvas){
  for(let y=0;y<h-1;y++)for(let x=0;x<w;x++){gy+=Math.abs(g[(y+1)*w+x]-g[y*w+x]);ny++;}
  const grad=gx/Math.max(nx,1)+gy/Math.max(ny,1),mean=sum/(w*h);
  llRender({brightness:mean/255,dark:dark/(w*h),texture:llClip(grad/28,0,1),blur:llClip(1-grad/22,0,1)},source);}
+
+window.onePhotoModel=async function(){
+ const inp=document.getElementById('onePhoto'),f=inp.files&&inp.files[0],out=document.getElementById('onePhotoOut');
+ if(!f){out.innerHTML='<p>Please choose a photo first.</p>';return;}
+ out.innerHTML='<p><span class=spin></span> '+escLL(f.name)+' — estimating depth and generating the 3D splat model…</p>';
+ try{const small=await window.shrinkPhotoForUpload(f);
+  out.innerHTML='<p><span class=spin></span> Photo ready ('+Math.round(small.size/1024)+' KB). Generating the 3D splat model…</p>';
+  const form=new FormData();form.append('files',small);
+  const j=await window.fetchJsonSafe('/upload/model',{method:'POST',body:form});
+  const bytes=Uint8Array.from(atob(j.ply_gzip_b64),ch=>ch.charCodeAt(0));
+  const ply=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  try{localStorage.setItem('uploadedPly',ply);}catch(_){}
+  try{const vf=document.getElementById('llViewer');if(vf&&vf.contentWindow)vf.contentWindow.postMessage({type:'splatagent-ply',ply:ply,label:'3D splat model from one photo — depth preview'},'*');window.__llServerPushed=true;}catch(_){}
+  const url=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
+  out.innerHTML='<div class=grid><div class=card><h3>Depth map</h3><img src="'+j.depth_url+'" alt="Depth map"><p>Red indicates nearer areas and blue indicates farther areas. Multi-cue, edge-aware depth.</p></div>'
+   +'<div class=card><h3>3D model ready — '+j.points.toLocaleString()+' splats</h3><img src="'+j.preview_url+'" alt="3D preview"><p>'+escLL(j.model_type)+'</p>'
+   +'<a class=dl href="/web/viewer.html?uploaded=1" target=_blank>Open Full-Screen 3D Viewer</a> <a class=dl href="'+url+'" download="splatagent-1photo-3d-model.ply">Download PLY</a></div></div>'
+   +'<p><b>The model has loaded in the Live 3D Studio Viewer below</b> — Drag to orbit and pinch or scroll to zoom.</p>';
+  document.getElementById('llViewer').scrollIntoView({behavior:'smooth',block:'center'});
+ }catch(e){out.innerHTML='<p>Model generation failed: '+escLL(e.message)+'. Please try a JPG or PNG photo.</p>';}};
+
 let llToken=0,llObjectUrl=null;
 function llRunImage(){
  const input=document.getElementById('llFile'),file=input.files&&input.files[0];
@@ -966,7 +1070,7 @@ function llRunMap(mapLat,mapLon,mapName,scrollToResult){
  const latEl=document.getElementById('lat'),lonEl=document.getElementById('lon'),nameEl=document.getElementById('name');
  const lat=typeof mapLat==='number'&&isFinite(mapLat)?mapLat:(latEl&&latEl.value?parseFloat(latEl.value):23.2886);
  const lon=typeof mapLon==='number'&&isFinite(mapLon)?mapLon:(lonEl&&lonEl.value?parseFloat(lonEl.value):77.2757);
- const name=mapName||(nameEl&&nameEl.value?nameEl.value:'IISER Bhopal');
+ const name=mapName||(nameEl&&nameEl.value?nameEl.value:'TwinEarth example site');
  let seed=0;const s=lat.toFixed(4)+','+lon.toFixed(4);
  for(const ch of s)seed=(seed*31+ch.charCodeAt(0))>>>0;
  const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
@@ -1047,6 +1151,51 @@ async function llMultiZip(){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
  a.download='splatagent-multiview-'+(s.nir.length?'rgb-nir':'rgb-only')+'-'+usePairs.length+'views.zip';a.click();
  document.getElementById('llMultiStatus').innerHTML+='<br><b>ZIP downloaded.</b> Upload it in the Colab notebook to run COLMAP and 3DGS.';}
+
+async function llPushPlyToViewer(ply,label){
+ try{localStorage.setItem('uploadedPly',ply);}catch(_){}
+ const vf=document.getElementById('llViewer');
+ if(vf&&vf.contentWindow)vf.contentWindow.postMessage({type:'splatagent-ply',ply:ply,label:label},'*');
+ window.__llServerPushed=true;
+ if(vf)vf.scrollIntoView({behavior:'smooth',block:'center'});}
+async function llMultiModel(){
+ const out=document.getElementById('llMultiModelOut');
+ const s=llMultiValidate();
+ const stems=s.nir.length&&s.paired.length>=2?s.paired:[...s.R.m.keys()].sort();
+ if(stems.length<2){out.innerHTML='<p>Please select at least 2 multi-view RGB photos (30 recommended).</p>';return;}
+ const use=stems.slice(0,30);
+ out.innerHTML='<p><span class=spin></span> '+use.length+' views are being fused into a model…</p>';
+ try{
+  const form=new FormData();
+  for(const stem of use){form.append('files',await window.shrinkPhotoForUpload(s.R.m.get(stem),110000,900));}
+  out.innerHTML='<p><span class=spin></span> '+use.length+' views are being fused on the server…</p>';
+  const j=await window.fetchJsonSafe('/upload/multiview-model',{method:'POST',body:form});
+  const bytes=Uint8Array.from(atob(j.ply_gzip_b64),ch=>ch.charCodeAt(0));
+  const ply=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  await llPushPlyToViewer(ply,'Multi-view model — '+j.views+' views fused (arc-fusion preview, COLMAP Colab me)');
+  const url=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
+  out.innerHTML='<div class=card><h3>Multi-view model ready — '+j.views+' views, '+j.points.toLocaleString()+' splats</h3>'
+   +'<img src="'+j.preview_url+'" alt="Multi-view model preview"><p>'+escLL(j.model_type)+'</p>'
+   +'<p><b>This model has loaded in the Live 3D Studio Viewer above</b> — Drag to orbit and pinch or scroll to zoom.</p>'
+   +'<a class=dl href="/web/viewer.html?uploaded=1" target=_blank>Open Full-Screen 3D Viewer</a> '
+   +'<a class=dl href="'+url+'" download="splatagent-multiview-model.ply">Download PLY</a></div>';
+ }catch(e){out.innerHTML='<p>Model generation failed: '+escLL(e.message)+'</p>';}}
+async function llMulti30Test(){
+ const out=document.getElementById('llMultiModelOut');
+ out.innerHTML='<p><span class=spin></span> Loading the 30-view test model in the viewer…</p>';
+ try{
+  const r=await fetch('/results/lowlight/multiview30_fused_model.ply');
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const ply=await r.text();
+  await llPushPlyToViewer(ply,'30-view test model — synthetic capture, arc-fusion preview (not COLMAP)');
+  const url=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
+  out.innerHTML='<div class=card><h3>30-view test model loaded in the viewer</h3>'
+   +'<p>Fused model generated from 30 synthetic RGB views. Orbit it in the Live 3D Studio Viewer above. '
+   +'This is a synthetic test, not a measured capture. A true COLMAP/3DGS model is generated through the Colab pipeline.</p>'
+   +'<a class=dl href="/web/viewer.html?uploaded=1" target=_blank>Open Full-Screen 3D Viewer</a> '
+   +'<a class=dl href="'+url+'" download="splatagent-multiview30-test-model.ply">Download PLY</a></div>';
+ }catch(e){out.innerHTML='<p>The 30-view model could not be loaded: '+escLL(e.message)+'</p>';}}
+window.llMultiModel=llMultiModel;window.llMulti30Test=llMulti30Test;
 window.llMultiValidate=llMultiValidate;window.llMultiZip=llMultiZip;
 window.llColmapZip=llColmapZip;window.llRunImage=llRunImage;window.llRunSample=llRunSample;
 window.llRunMap=llRunMap;window.llAsk=llAsk;
@@ -1060,9 +1209,10 @@ window.llRunMap=llRunMap;window.llAsk=llAsk;
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let sel={lat:23.2886,lon:77.2757,name:'IISER Bhopal'};
+let sel={lat:23.2886,lon:77.2757,name:'TwinEarth example site'};
 let lastBuild=null, plyText='';
 let map=null, marker=null, box=null;
+let mapResizeTimer=null;addEventListener('resize',()=>{clearTimeout(mapResizeTimer);mapResizeTimer=setTimeout(()=>{if(map)map.invalidateSize({pan:false});},160);});addEventListener('orientationchange',()=>setTimeout(()=>{if(map)map.invalidateSize({pan:false});},350));
 try{
  const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   {attribution:'© OpenStreetMap contributors',maxZoom:19});
@@ -1183,11 +1333,9 @@ async function uploadPhotos(){
  $('uploadResult').innerHTML='<p><span class=spin></span>  Upload Agent is inspecting '+input.files.length+' photos…</p>';
  try{
   const form=new FormData();
-  for(const f of input.files)form.append('files',f);
+  for(const f of input.files)form.append('files',await window.shrinkPhotoForUpload(f,3000000));
   form.append('scene_type',$('uploadScene').value);
-  const r=await fetch('/upload/analyze',{method:'POST',body:form});
-  const j=await r.json();
-  if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
+  const j=await window.fetchJsonSafe('/upload/analyze',{method:'POST',body:form});
   lastContext={kept:j.kept,rejected:j.rejected,centre:j.centre};
   let html='<p> <b>'+j.kept+' photos kept, '+j.rejected+' rejected.</b></p>';
   if(j.centre){window._centre={lat:j.centre.lat,lon:j.centre.lon,name:'Uploaded capture'};
@@ -1210,10 +1358,8 @@ async function makeModel(){
  $('modelResult').innerHTML='<p><span class=spin></span>  Agent is building the 3D model from your photo…</p>';
  try{
   const form=new FormData();
-  for(const f of input.files)form.append('files',f);
-  const r=await fetch('/upload/model',{method:'POST',body:form});
-  const j=await r.json();
-  if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
+  for(const f of input.files)form.append('files',await window.shrinkPhotoForUpload(f));
+  const j=await window.fetchJsonSafe('/upload/model',{method:'POST',body:form});
   const bytes=Uint8Array.from(atob(j.ply_gzip_b64),c=>c.charCodeAt(0));
   const ply=await new Response(new Blob([bytes]).stream()
     .pipeThrough(new DecompressionStream('gzip'))).text();

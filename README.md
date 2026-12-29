@@ -2,7 +2,7 @@
 
 Technical assignment submission for **TwinEarth.ai** (Software Development
 Intern/Staff — Agentic AI & intelligent geospatial applications).
-Author: **Abhinav Gupta, M.Tech Data Science & AI, IIT Patna.**
+Built by **TwinEarth.**
 
 **Live dashboard:** https://splatagent.vercel.app ·
 **API docs:** https://splatagent.vercel.app/docs ·
@@ -63,7 +63,7 @@ for real on CPU: **PSNR 15.88 → 38.72 dB**.
 
 ![Loss curve](results/loss_curve.png)
 
-### Real-world twin — IISER Bhopal (843 × 843 m)
+### Real-world twin — TwinEarth example site (843 × 843 m)
 
 Built by the agent from open data only: Esri satellite imagery,
 AWS terrain DEM, OpenStreetMap buildings at real heights
@@ -80,7 +80,7 @@ AWS terrain DEM, OpenStreetMap buildings at real heights
 | Shibuya, Tokyo | 899 | 362,959 | ~32 s |
 | Eiffel Tower, Paris | 161 | — | ~31 s |
 | Taj Mahal, Agra | 27 | 75,689 | ~18 s |
-| IIT Patna | 46 | — | ~8 s |
+| TwinEarth | 46 | — | ~8 s |
 | Pilibhit (sparse area) | 0 | 102,400 | ~21 s |
 
 **59 unit tests passing** · Live platform: https://splatagent.vercel.app
@@ -114,19 +114,19 @@ views (`results/colab_truck_results.json`, model-rendered photo in
    (front photo → orbitable 3D relief model + PLY download), and an
    **AI assistant** in the dashboard that answers with build context.
 
-## Real-world 2D/3D twin (IISER Bhopal)
+## Real-world 2D/3D twin (TwinEarth example site)
 
 Not just a synthetic demo: `make_realworld.py` builds a twin of any real
 place from open data — satellite orthomosaic (Esri World Imagery,
 1.1 m/px), DEM (AWS Terrain Tiles, real metres), and a 3D PLY with terrain
 draped in satellite colour plus OpenStreetMap buildings extruded to height.
-The committed example is **IISER Bhopal** (23.2886, 77.2757): 843×843 m,
+The committed example is **TwinEarth example site** (23.2886, 77.2757): 843×843 m,
 elevation 519–561 m, 34 buildings, 81,852 points in
 `results/realworld/` — see it live at `/demo/realworld` and in the
 interactive viewer. Any other place:
 
 ```bash
-python make_realworld.py --lat 25.5350 --lon 84.8510 --name "IIT Patna"
+python make_realworld.py --lat 25.5350 --lon 84.8510 --name "TwinEarth"
 ```
 
 VS Code setup (local run, F5 debugging, tasks): see `VSCODE.md`.
@@ -208,7 +208,7 @@ deployed version is at https://splatagent.vercel.app.
 python cli.py plan --images 240 --megapixels 12 --vram 16 --scene aerial
 python cli.py run --dataset data/site1 --output out/site1 --dry-run
 python cli.py diagnose logs/official_train_attempt.log
-python make_realworld.py --lat 23.2886 --lon 77.2757 --name "IISER Bhopal"
+python make_realworld.py --lat 23.2886 --lon 77.2757 --name "TwinEarth example site"
 ```
 
 ### 6. VS Code
@@ -240,7 +240,7 @@ one call):
 
 ```bash
 curl -X POST localhost:8000/jobs -H 'Content-Type: application/json' -d '{
-  "name": "IISER Bhopal campus", "scene_type": "aerial", "image_count": 240,
+  "name": "TwinEarth example site", "scene_type": "aerial", "image_count": 240,
   "megapixels": 12, "lat": 23.2869, "lon": 77.2708,
   "gps_accuracy_m": 0.03, "has_rtk": true}'
 ```

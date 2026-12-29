@@ -1,7 +1,7 @@
 """Build a real-world 2D/3D twin for any place.
 
 Usage:
-  python make_realworld.py --lat 23.2886 --lon 77.2757 --name "IISER Bhopal"
+  python make_realworld.py --lat 23.2886 --lon 77.2757 --name "TwinEarth example site"
 """
 import argparse
 import json

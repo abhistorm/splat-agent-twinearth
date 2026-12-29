@@ -215,7 +215,7 @@ class TestRealWorld(unittest.TestCase):
         from splat_agent.api import app
         client = TestClient(app)
         data = client.get("/demo/realworld").json()
-        self.assertEqual(data["name"], "IISER Bhopal")
+        self.assertEqual(data["name"], "TwinEarth example site")
         self.assertGreater(data["buildings"], 0)
         self.assertEqual(
             client.get(data["orthomosaic_url"]).status_code, 200)
@@ -254,7 +254,7 @@ class TestMapBuildAgent(unittest.TestCase):
                                   fake_build):
             client = TestClient(api.app)
             r = client.post("/realworld/build", json={
-                "lat": 25.535, "lon": 84.851, "name": "IIT Patna"})
+                "lat": 25.535, "lon": 84.851, "name": "TwinEarth"})
             self.assertEqual(r.status_code, 200)
             data = r.json()
             self.assertEqual(data["buildings"], 3)
@@ -267,7 +267,7 @@ class TestMapBuildAgent(unittest.TestCase):
             self.assertIn("lat=25.535", data["viewer_url"])
             # Second build of same place is cached.
             r2 = client.post("/realworld/build", json={
-                "lat": 25.535, "lon": 84.851, "name": "IIT Patna"})
+                "lat": 25.535, "lon": 84.851, "name": "TwinEarth"})
             self.assertTrue(r2.json()["cached"])
             # Path traversal / unknown files are refused.
             self.assertEqual(client.get(
