@@ -966,6 +966,17 @@ def build(spec: dict) -> dict:
     kind = str(spec.get("type") or "").strip().lower()
     if kind == "field crop" or kind == "crop":
         kind = "field"
+    # Free-form: whatever the user described in chat, not only the
+    # one-tap selected models.
+    if kind == "scene" or spec.get("description") or spec.get("objects") \
+            or (kind and kind not in TYPES):
+        from . import freeform
+        scene_spec = dict(spec)
+        if kind and kind != "scene" and not scene_spec.get("objects"):
+            scene_spec["objects"] = [{"kind": kind, "count": 1,
+                                      "color": spec.get("color"),
+                                      "scale": spec.get("scale") or 1.0}]
+        return freeform.build_scene(scene_spec)
     if kind not in TYPES:
         raise ValueError("Choose what to build: building, house, field, "
                          "tree, plant, terrain, street or chair")
@@ -988,9 +999,12 @@ def build(spec: dict) -> dict:
     ratios = [given[k] / dflt for k, dflt in
               (("width", dw), ("depth", dd), ("height", dh)) if k in given]
     scale = sorted(ratios)[len(ratios) // 2] if ratios else 1.0
-    w = given.get("width", dw * scale)
-    d = given.get("depth", dd * scale)
-    h = given.get("height", dh * scale)
+    overall = spec.get("scale")
+    overall = float(overall) if overall not in (None, "") else 1.0
+    overall = max(0.3, min(3.0, overall))
+    w = given.get("width", dw * scale) * overall
+    d = given.get("depth", dd * scale) * overall
+    h = given.get("height", dh * scale) * overall
     user_stated = bool(given or floors)
     if kind == "building":
         if floors and "height" not in given:

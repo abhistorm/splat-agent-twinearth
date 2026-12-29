@@ -65,7 +65,7 @@ class TestAgentChat(unittest.TestCase):
                        "data-lbtype=building", "data-lbtype=field",
                        "id=agViewer", "Agentic AI Chat",
                        "nothing pre-made",
-                       "No Dimensions To Fill"):
+                       "Chat Me Jo Bolo Wahi Banega"):
             self.assertIn(marker, page.text)
         # Dimensions are never asked from the user.
         for banned in ("id=lbWidth", "id=lbDepth", "id=lbHeight",
@@ -114,8 +114,10 @@ class TestAgentChat(unittest.TestCase):
             "build building width 20 depth 15 height 30 floors 10")
         self.assertIn("run_live_builder", chat["actions"])
         self.assertEqual(chat["data"]["spec"]["height"], 30.0)
+        # No description yet: chat asks what to build, selected models
+        # are never substituted for the user's words.
         chat = agent_chat.chat("build 3d from my description")
-        self.assertIn("open_live_builder", chat["actions"])
+        self.assertIn("needs_input", chat["actions"])
         # One line, no dimensions: builds immediately, never asks.
         for msg, kind in (("building banao", "building"),
                           ("Make a field crop 3D", "field"),

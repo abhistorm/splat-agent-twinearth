@@ -3,7 +3,7 @@
 AGENT_SECTION = r"""
 <section class=card id=agentChat><span class=seclabel>Agentic AI · Chat Control Centre</span>
 <h2>Just Say It. TwinEarth.ai Understands, Plans, Runs, Checks and Repairs.</h2>
-<p><b>Advanced, nothing pre-made:</b> no sample result and no ready model is stored here. Say what you want, or tap one model below. TwinEarth.ai chooses realistic proportions itself, generates a detailed 3D model live on this website, and shows structured proof with a verifier and tool trace. You are never asked to fill width, depth, height or floors.</p>
+<p><b>Advanced, nothing pre-made:</b> no sample result and no ready model is stored here. Write anything in chat, ek school banao ped aur car ke saath, red helicopter banao, village banao nadi ke saath, and exactly that will be built, not a selected model. Or tap one model below. TwinEarth.ai chooses realistic proportions itself, generates a detailed 3D model live on this website, and shows structured proof with a verifier and tool trace. You are never asked to fill width, depth, height or floors.</p>
 <p>No tool boxes to learn. Write one plain request, like talking to a person.
 The system chooses its own internal models, creates a missing operation when
 needed, updates parameters itself, suggests corrections and shows proof.
@@ -46,8 +46,8 @@ One photo makes an instant 3D model. Many overlapping photos make a fused model.
 </div>
 
 <div id=liveBuilder style="margin-top:1.6rem">
-<h3>Advanced 3D Models — One Tap, No Dimensions To Fill</h3>
-<p>Tap a model and TwinEarth.ai builds it live, like a real place:
+<h3>Advanced 3D Models — Chat Me Jo Bolo Wahi Banega</h3>
+<p>Chat me kuch bhi likho, school, mandir, helicopter, village, castle near a lake, wahi banega, selected model nahi. Ya tap a model and TwinEarth.ai builds it live, like a real place:
 detailed facade, windows, balconies, trees, road and cars for a building;
 crop rows with individual plants for a field. Realistic proportions are
 chosen by the system itself. Nothing to fill, nothing pre-made, and every
@@ -87,7 +87,9 @@ out=document.getElementById('agOut'),chips=document.getElementById('agChips');
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function msg(text,who){var d=document.createElement('div');d.className='agmsg '+who;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
 function setChips(list){chips.innerHTML='';(list||[]).forEach(function(s){var b=document.createElement('button');b.type='button';b.textContent=s;b.onclick=function(){ask(s)};chips.appendChild(b)})}
-setChips(['Make a building 3D','Make a field crop 3D','Make a house 3D',
+setChips(['Ek school banao ped aur car ke saath','Red helicopter banao',
+ 'Village banao nadi aur pul ke saath','Castle on a mountain near a lake',
+ 'Make a building 3D','Make a field crop 3D',
  'Building height','Import image and make 3D model',
  'Points to polygon to 3D and Excel sheet',
  'Rain, landslide and flood risk','Compare two rain scenarios',
@@ -111,8 +113,10 @@ function showOut(r){
  if(acts.indexOf('open_live_builder')>=0){
    setTimeout(function(){document.getElementById('liveBuilder').scrollIntoView({behavior:'smooth',block:'center'})},80);
  }
- if(acts.indexOf('run_live_builder')>=0&&d.spec){
-   setTimeout(function(){runLiveBuilder(d.spec)},80);
+ if(acts.indexOf('run_live_builder')>=0){
+   var buildSpec=d.spec||((d.parts||[]).map(function(pt){
+     return pt.data&&pt.data.spec}).filter(Boolean)[0]);
+   if(buildSpec)setTimeout(function(){runLiveBuilder(buildSpec)},80);
  }
  if(acts.indexOf('show_height')>=0){
    h+='<h3>Height proof</h3>'
@@ -432,31 +436,33 @@ function runLiveBuilder(spec){
  var st=document.getElementById('lbStatus');
  var body=(typeof spec==='string')?{type:spec}:(spec||{});
  if(!body.type){st.textContent='Tap a model above and I build it.';return}
- var label=body.type==='field'?'field crop':body.type;
- st.innerHTML='<span class=spin></span> Building your detailed '+esc(label)
-   +' live. TwinEarth.ai is choosing realistic proportions itself…';
+ var label=body.label||(body.type==='field'?'field crop':body.type);
+ st.innerHTML='<span class=spin></span> Building exactly what you said: '
+   +esc(label)+'. TwinEarth.ai is choosing realistic proportions itself…';
  document.getElementById('liveBuilder').scrollIntoView({behavior:'smooth',block:'center'});
  fetch('/agent/build3d',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify(body)})
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));return j})})
   .then(function(r){
-   st.textContent='Ready. Detailed '+label+' generated live, fresh variation every tap.';
+   st.textContent='Ready. Built from your words: '+(r.label||label)+'. Fresh variation every time.';
    var glbUrl=URL.createObjectURL(b64Blob(r.glb_b64,'model/gltf-binary'));
    var plyUrl=URL.createObjectURL(b64Blob(r.ply_b64,'model/ply'));
    document.getElementById('lbDownloads').innerHTML=
     '<a class=dl href="'+glbUrl+'" download="'+r.filename+'.glb">Download GLB</a> '
     +'<a class=dl href="'+plyUrl+'" download="'+r.filename+'.ply">Download PLY</a> '
     +'<button type=button id=lbAgain>Make Another Variation</button>';
-   document.getElementById('lbAgain').onclick=function(){runLiveBuilder(body.type)};
+   document.getElementById('lbAgain').onclick=function(){
+     var again=Object.assign({},body);delete again.seed;runLiveBuilder(again)};
    document.getElementById('lbResult').innerHTML='<h3>What TwinEarth.ai built</h3>'
     +'<div class=agplan>'+(r.notes||[]).map(function(x){return '<div><b>✓</b> '+esc(x)+'</div>'}).join('')+'</div>'
-    +table({model:label,detail_level:r.detail_level||'advanced',
+    +table({model:r.label||label,built_from:r.description||label,
+     detail_level:r.detail_level||'advanced',
      size_chosen_by_system:r.input.width_m+' x '+r.input.depth_m+' x '+r.input.height_m+' m',
      floors:r.input.floors||'not applicable',
      vertices:r.vertices,faces:r.faces,generated_live:'yes',pre_made:'no',
      dimensions_asked_from_you:'none'})
     +'<p class=status>'+esc(r.honesty)+'</p>';
-   openModel({name:'Advanced '+label,glb:glbUrl,vertices:r.vertices,faces:r.faces});
+   openModel({name:r.label||('Advanced '+label),glb:glbUrl,vertices:r.vertices,faces:r.faces});
   })
   .catch(function(e){st.textContent='Could not generate: '+e.message});
 }

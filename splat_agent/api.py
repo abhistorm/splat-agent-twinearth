@@ -377,6 +377,10 @@ class Build3DIn(BaseModel):
     floors: int | None = None
     color: str | None = None
     seed: int | None = None
+    description: str | None = None
+    objects: list | None = None
+    label: str | None = None
+    scale: float | None = None
 
 
 @app.post("/agent/build3d")

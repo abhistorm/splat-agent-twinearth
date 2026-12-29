@@ -13,7 +13,7 @@ import math
 import re
 import time
 
-from . import ai_agent
+from . import ai_agent, freeform
 
 KNOWLEDGE_BASE = [
     {"tool": "Map Twin Builder", "does": "Any place on Earth to satellite map, DEM, buildings and 3D twin", "where": "/home/map/"},
@@ -25,7 +25,7 @@ KNOWLEDGE_BASE = [
     {"tool": "Environment Agent", "does": "Rain to soil moisture to landslide to river flow to flood chain, parameter updates in order", "where": "/home/agent/"},
     {"tool": "Repair Agent", "does": "Finds footprint shift, photo and output errors, suggests correction, applies after approval, compares before and after", "where": "/home/agent/"},
     {"tool": "COLMAP + Gaussian Splatting", "does": "Camera poses and official 3DGS training on free Colab GPU", "where": "/home/colab/"},
-    {"tool": "Advanced 3D Models", "does": "One tap or one line builds a detailed building, house, field crop, street, tree, plant, terrain or chair live. Realistic proportions chosen by the system, no dimensions asked, nothing pre-made", "where": "/home/agent/#liveBuilder"},
+    {"tool": "Advanced 3D Models", "does": "Write anything in chat and it builds that: school, hospital, temple, car, helicopter, village, castle near a lake, with counts and colours. One tap models also exist. No dimensions asked, nothing pre-made", "where": "/home/agent/#liveBuilder"},
     {"tool": "Scenario Compare Agent", "does": "Two rain or parameter scenarios side by side with exact differences and verdict", "where": "/home/agent/"},
     {"tool": "Drone Survey Planner", "does": "Area to altitude, overlap, image count, flight lines, time and batteries", "where": "/home/agent/"},
     {"tool": "Capture Quality Agent", "does": "Scores a photo set for reconstruction and chooses COLMAP and training configuration", "where": "/home/agent/"},
@@ -387,69 +387,107 @@ def repair(text, known_shift=None):
                           "ground truth survey confirms finally."])
 
 
-# --- Tool 7: live 3D builder (nothing pre-made) ----------------------------------------------
+# --- Tool 7: free-form 3D builder: jo bolo, wahi bane -----------------------
+BUILD_SUGGESTIONS = ["Ek school banao ped aur car ke saath",
+                     "Red helicopter banao",
+                     "Village banao nadi aur pul ke saath",
+                     "Castle on a mountain near a lake",
+                     "Import image and make 3D model"]
+SELECTED_KINDS = ("building", "house", "tree", "plant", "terrain",
+                  "field", "street", "chair", "box", "cylinder",
+                  "sphere", "cone")
+
+
 def models12(text):
-    """Kept name for routing; opens one-tap advanced models, no form."""
+    """Sample models were asked for: open the one-tap builder."""
     return _reply("live_builder",
-                  "Tap any model below and I build it live: building, "
-                  "house, field crop, street, tree, plant, terrain or "
-                  "chair. I choose realistic proportions myself, so you "
-                  "fill nothing. Or just write it here, like: building "
-                  "banao, or make a field crop 3D.",
+                  "One-tap models are below. But you are not limited to "
+                  "these selected models: write anything in this chat, "
+                  "like ek school banao ped aur car ke saath, red "
+                  "helicopter banao, or village banao nadi ke saath, "
+                  "and I build exactly that.",
                   _plan("Understood: build a 3D model",
                         "Opened advanced one-tap models",
-                        "No dimensions will be asked"),
+                        "Chat can build anything you describe"),
                   {"pre_made": False}, actions=["open_live_builder"],
-                  suggestions=["Make a building 3D",
-                               "Make a field crop 3D",
-                               "Import image and make 3D model"],
+                  suggestions=BUILD_SUGGESTIONS,
                   confidence=100,
                   limits=["Detailed generated model, not a measured scan. "
                           "Photo or map place models the real object "
                           "or place."])
 
 
+def _build_reply(spec, understood, plan_steps):
+    return _reply("live_builder",
+                  f"Samajh gaya: {understood}. Wahi bana raha hun live, "
+                  "selected model nahi. I choose realistic proportions "
+                  "myself, you fill nothing. Rotate it below and "
+                  "download GLB or PLY. Phir bolo to badal bhi dunga, "
+                  "jaise isko red kar do, ya aur ped add karo.",
+                  _plan(*plan_steps),
+                  {"spec": spec, "pre_made": False},
+                  actions=["run_live_builder"],
+                  suggestions=["Isko red kar do", "Aur ped add karo",
+                               "Ek aur variation banao",
+                               "Import image and make 3D model"],
+                  confidence=95,
+                  limits=["Detailed generated interpretation of your "
+                          "words, not a measured scan. Your photo or "
+                          "map place models the real object or place."])
+
+
 def build3d_chat(text):
     low = text.lower()
-    kind = next((k for k in ("building", "house", "tree", "plant",
-                             "terrain", "field", "street", "chair",
-                             "cylinder", "sphere", "cone", "box")
-                 if re.search(r"\b" + k + r"\b", low)), None)
-    if kind is None and re.search(r"\b(fasal|khet|crop)\b", low):
-        kind = "field"
-    if kind is None and re.search(r"\b(ghar|makaan|makan)\b", low):
-        kind = "house"
-    if kind is None and re.search(r"\b(ped|pedh)\b", low):
-        kind = "tree"
-    if kind is None:
-        return models12(text)
-    # A size stated voluntarily is respected; missing size is never asked.
-    spec = {"type": kind}
+    # A photo request is an import, not a described scene.
+    if re.search(r"\b(import|upload)\b", low) or re.search(
+            r"\b(photo|image|tasveer)\b.*\b(se|from|ka|ki)\b", low) \
+            or "from my photo" in low or "from this photo" in low:
+        return import_photo(text)
+    objects = freeform.parse_description(text)
+    # Generic words only ("build 3d from my description"): ask in chat
+    # what to build instead of showing selected models.
+    vague = (not objects) or (
+        len(objects) == 1 and objects[0]["kind"] == "generic"
+        and objects[0]["label"] in ("description", "something",
+                                    "anything", "model", "scene"))
+    if vague:
+        return _needs(
+            "live_builder",
+            "Batao kya banana hai, apne shabdon me. Kuch bhi chalega: "
+            "ek school banao ped aur car ke saath, red helicopter "
+            "banao, bada mandir banao, village banao nadi aur pul ke "
+            "saath, castle on a mountain near a lake. Jo bologe wahi "
+            "banega, selected model nahi.",
+            ["what to build, in your own words"],
+            suggestions=BUILD_SUGGESTIONS)
+    # A size stated voluntarily is respected; missing size never asked.
+    dims = {}
     for key in ("width", "depth", "height"):
         value = _num(text, key + r"[^0-9]*(\d+(?:\.\d+)?)")
         if value:
-            spec[key] = value
+            dims[key] = value
     floors = _num(text, r"(?:floors?|manzil)[^0-9]*(\d+(?:\.\d+)?)",
                   r"(\d+(?:\.\d+)?)\s*(?:floors?|manzil)")
-    if floors:
-        spec["floors"] = int(floors)
-    label = "field crop" if kind == "field" else kind
-    return _reply("live_builder",
-                  f"Building your detailed {label} live now. I choose "
-                  "realistic proportions myself, you fill nothing. "
-                  "Rotate it below and download GLB or PLY.",
-                  _plan("Understood: " + label,
-                        "Chose realistic proportions myself",
-                        "Generating detailed geometry live"),
-                  {"spec": spec, "pre_made": False},
-                  actions=["run_live_builder"],
-                  suggestions=["Make a house 3D",
-                               "Make a street 3D",
-                               "Import image and make 3D model"],
-                  confidence=95,
-                  limits=["Detailed generated model, not a measured scan. "
-                          "Your photo or map place models the real "
-                          "object or place."])
+    single = objects[0] if len(objects) == 1 else None
+    if single and single["count"] == 1 and single["kind"] in SELECTED_KINDS \
+            and single["scale"] == 1.0:
+        spec = {"type": single["kind"], **dims}
+        if floors:
+            spec["floors"] = int(floors)
+        if single.get("color"):
+            spec["color"] = single["color"]
+        return _build_reply(
+            spec, freeform.describe_objects(objects),
+            ["Understood your words: " + freeform.describe_objects(objects),
+             "Chose realistic proportions myself",
+             "Generating detailed geometry live"])
+    spec = {"type": "scene", "description": text, "objects": objects,
+            "label": freeform.describe_objects(objects)}
+    return _build_reply(
+        spec, freeform.describe_objects(objects),
+        ["Understood your words: " + freeform.describe_objects(objects),
+         "Planned the scene layout myself",
+         "Generating every described object live"])
 
 
 def llm_info(text):
@@ -691,18 +729,18 @@ def vegetation_health(text):
 
 
 ROUTES = [
+    (r"12\s*(?:sample|models)|twelve|sample.*model|models.*sample", models12),
     (r"compare|versus|\bvs\b|difference between", compare_scenarios),
+    (r"\b(build|make|create|generate|design|banao|bana do|banaao|banado|chahiye)\b|\b3d model\b|model bana|3d bana|width[^0-9]*\d+.*depth", build3d_chat),
     (r"drone|flight plan|survey plan|udaan", drone_plan),
     (r"capture quality|readiness|reconstruction.*ready|photos.*ready|check.*photos|quality check", capture_quality),
     (r"earthwork|cut and fill|excavat|mitti|truck load", earthwork),
-(r"(build|make|create|generate|banao|bana do|banao)\b.*\b(building|house|tree|plant|terrain|field|street|chair|box|cylinder|sphere|cone|fasal|khet|crop|ghar|ped)\b|\b(building|house|field|street|tree|plant|terrain|chair)\b.*\b(3d|model)\b|\b(building|house|field|street|tree|plant|terrain|chair|fasal|khet|ghar|ped)\b.*\b(banao|bana do)\b|width[^0-9]*\d+.*depth", build3d_chat),
     (r"ndvi|vegetation|crop health|fasal|plant health|ped.*health", vegetation_health),
-    (r"12\s*(?:sample|models)|twelve|sample.*model|models.*sample|build 3d|3d builder|make.*3d model from my", models12),
     (r"polygon|points|excel|sheet", points_polygon),
     (r"rain|baarish|barish|flood|landslide|nepal|simulation", rain_chain),
     (r"light|dark|andhera|exposure|parameter|config|roshni", parameter_update),
     (r"height|unchaai|unchai|building.*kitni|floors?|manzil", building_height),
-    (r"import|upload|photo|image|tasveer|model bana|make.*model|3d bana", import_photo),
+    (r"import|upload|photo|image|tasveer", import_photo),
     (r"galat|wrong|fix|repair|apply|theek|error|shift|footprint", repair),
     (r"llm|gpt|claude|api key|licen[cs]e|model option", llm_info),
     (r"what can|kya kar|capabilit|help|knowledge|tools", capabilities),
@@ -741,6 +779,78 @@ def _last_assistant(history):
     return None
 
 
+
+def _spec_objects(spec):
+    if spec.get("objects"):
+        return [dict(o) for o in spec["objects"]]
+    kind = spec.get("type") or "building"
+    return [{"kind": kind, "label": freeform.LABELS.get(kind, kind),
+             "count": 1, "color": spec.get("color"),
+             "scale": spec.get("scale") or 1.0}]
+
+
+def _modify_build(spec, text):
+    """Chat edits the last model: colour, size, add, remove, variation."""
+    import copy
+    low = text.lower().strip()
+    spec = copy.deepcopy(spec)
+    if re.search(r"variation|ek aur|phir se|dobara|again|another", low) \
+            and not freeform.parse_description(
+                re.sub(r"variation|ek aur|phir se|dobara|again|another|"
+                       r"banao|bana do|make", "", low)):
+        spec.pop("seed", None)
+        r = _build_reply(spec, "ek aur variation, wahi described scene",
+                         ["Remembered your described scene",
+                          "Generating a fresh variation live"])
+        return r
+    objects = _spec_objects(spec)
+    changed = None
+    remove = re.search(r"\b(hata|remove|delete|bina|without)\b", low)
+    add = re.search(r"\b(add|jodo|jod do|lagao|aur)\b", low)
+    parsed = freeform.parse_description(text)
+    if remove and parsed:
+        kinds = {o["kind"] for o in parsed}
+        kept = [o for o in objects if o["kind"] not in kinds]
+        if kept and len(kept) < len(objects):
+            objects, changed = kept, "removed " + ", ".join(sorted(kinds))
+    elif add and parsed and not re.search(
+            r"\b(detail|batao|explain)\b", low):
+        for o in parsed:
+            same = next((x for x in objects if x["kind"] == o["kind"]
+                         and x.get("color") == o.get("color")), None)
+            if same:
+                same["count"] = min(12, same["count"] + o["count"])
+            else:
+                objects.append(o)
+        changed = "added " + freeform.describe_objects(parsed)
+    color_word = next((w for w in freeform.COLORS
+                       if re.search(r"\b" + w + r"\b", low)), None)
+    if color_word and re.search(r"kar do|karo|colour|color|rang|make it|"
+                                r"isko|ise|yeh|ye", low):
+        for o in objects:
+            o["color"] = freeform.COLORS[color_word]
+        changed = f"colour changed to {color_word}"
+    if re.search(r"\b(bada|badi|big|bigger|large)\b", low) and re.search(
+            r"kar|karo|make|isko|ise", low):
+        for o in objects:
+            o["scale"] = min(2.2, o.get("scale", 1.0) * 1.35)
+        changed = "made bigger"
+    if re.search(r"\b(chhota|choti|small|smaller)\b", low) and re.search(
+            r"kar|karo|make|isko|ise", low):
+        for o in objects:
+            o["scale"] = max(0.35, o.get("scale", 1.0) * 0.7)
+        changed = "made smaller"
+    if not changed:
+        return None
+    new_spec = {"type": "scene", "objects": objects,
+                "description": spec.get("description") or text,
+                "label": freeform.describe_objects(objects)}
+    return _build_reply(
+        new_spec, freeform.describe_objects(objects) + f" ({changed})",
+        ["Remembered your described scene", "Applied your change: " + changed,
+         "Regenerating live"])
+
+
 def _followup(text, history):
     """Memory: apply, double, half, change the number, explain more."""
     low = text.lower().strip()
@@ -763,6 +873,17 @@ def _followup(text, history):
         r = repair("apply", known_shift=known)
         r["_memory"] = bool(last)
         return r
+    if last and last.get("intent") in ("live_builder", "compound"):
+        spec = (last.get("data") or {}).get("spec")
+        if spec is None and (last.get("data") or {}).get("parts"):
+            spec = next(((pt.get("data") or {}).get("spec")
+                         for pt in last["data"]["parts"]
+                         if (pt.get("data") or {}).get("spec")), None)
+        if spec:
+            changed = _modify_build(spec, text)
+            if changed is not None:
+                changed["_memory"] = True
+                return changed
     if not last:
         return None
     data = last.get("data") or {}
@@ -837,8 +958,11 @@ def _compound(text):
                 actions.append(a)
     answer = "I understood " + str(len(results)) + " goals in one message and ran all of them. " + " ".join(
         f"({i+1}) {r['answer']}" for i, r in enumerate(results))
+    build_spec = next(((r.get("data") or {}).get("spec")
+                       for r in results
+                       if (r.get("data") or {}).get("spec")), None)
     return _reply("compound", answer, plan,
-                  {"parts": [{"intent": r["intent"], "answer": r["answer"],
+                  {"spec": build_spec, "parts": [{"intent": r["intent"], "answer": r["answer"],
                               "data": r.get("data", {}), "actions": r.get("actions", []),
                               "confidence": r.get("confidence"), "limits": r.get("limits", [])}
                              for r in results]},
@@ -857,7 +981,8 @@ def chat(message: str, llm: str = "backend", history=None) -> dict:
     if follow is not None:
         follow["llm_route"] = llm
         return _finish(follow, started, follow["intent"])
-    compound = _compound(text)
+    compound = None if re.search(r"\b(import|upload)\b", text.lower()) \
+        else _compound(text)
     if compound is not None:
         compound["llm_route"] = llm
         return _finish(compound, started, "compound_planner")
