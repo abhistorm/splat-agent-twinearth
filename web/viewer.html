@@ -78,8 +78,26 @@ if (params.get('embed')) document.body.classList.add('embed');
 const $ = id => document.getElementById(id);
 const statusEl = $('status'), badgeEl = $('badge'), statsEl = $('stats');
 
-const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({antialias:innerWidth>=640,
+    preserveDrawingBuffer:true, powerPreference:'high-performance'});
+} catch(err) {
+  $('loading').style.display = 'none';
+  badgeEl.textContent = '3D viewer could not start on this device';
+  statusEl.textContent = 'WebGL is unavailable or blocked in this browser. ' +
+    'Try Chrome on Android, or use the photo preview images on the dashboard.';
+  throw err;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, innerWidth < 640 ? 1.5 : 2));
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  $('loading').style.display = 'none';
+  badgeEl.textContent = '3D view paused by the phone GPU';
+  statusEl.innerHTML = 'The graphics context was lost (common on phones with ' +
+    'large models). <a href="" onclick="location.reload();return false" ' +
+    'style="color:#5eead4;font-weight:700">Tap to reload the 3D viewer</a>';
+});
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
@@ -315,7 +333,7 @@ function resizeRenderer(){
   const vv = window.visualViewport;
   const width = Math.round(vv ? vv.width : innerWidth);
   const height = Math.round(vv ? vv.height : innerHeight);
-  const ratio = Math.min(devicePixelRatio || 1, width < 640 ? 1.75 : 2);
+  const ratio = Math.min(devicePixelRatio || 1, width < 640 ? 1.5 : 2);
   camera.aspect = width / Math.max(height, 1);
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(ratio);

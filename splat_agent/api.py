@@ -635,6 +635,7 @@ Click any card to jump straight to it.</p>
 <div class=card><h3>Whole-World Map Twin</h3><p>Search or click any place, build satellite orthomosaic, DEM, real buildings and 3D twin, download the complete ZIP.</p><a class=dl href="#mapSection">Open Map Twin</a></div>
 <div class=card><h3>All 10 Models on the Map</h3><p>Every map selection runs all ten low-light route models, 10 of 10 cards with votes and probabilities.</p><a class=dl href="#mapModels">Run on Map</a></div>
 <div class=card><h3>One Photo to 3D Model</h3><p>Advanced multi-cue depth turns one photo into a live 3D splat model with depth map and PLY download.</p><a class=dl href="#lowlightDemo">Create from One Photo</a></div>
+<div class=card><h3>Depth Anything V2 — Working AI Model</h3><p>Real learned AI depth from one photo, running in your browser. AI depth map, 3D model in the viewer and PLY download. Your photo never leaves your device.</p><a class=dl href="#depthAnything">Run Depth Anything V2</a></div>
 <div class=card><h3>Photo Set Pipeline Analysis</h3><p>Upload Agent checks sharpness, exposure, EXIF GPS and duplicates. Planner, SfM, Cost and QA agents plan reconstruction with GPU quote.</p><a class=dl href="#uploadSection">Analyse Photos</a></div>
 <div class=card><h3>Multi-View RGB + NIR Builder</h3><p>30 to 80 overlapping RGB views plus matching measured NIR views, pairing validation, Colab-ready ZIP, fused model in viewer, 30-view test model.</p><a class=dl href="#lowlightDemo">Build Multi-View Set</a></div>
 <div class=card><h3>Live 3D Studio Viewer</h3><p>Orbit, zoom, pan, Splat and Points modes, size control, auto-rotate, screenshot, fullscreen and PLY download.</p><a class=dl href="/web/viewer.html">Open 3D Viewer</a></div>
@@ -648,7 +649,7 @@ Click any card to jump straight to it.</p>
 <div class=card><h3>Cinematic 3D Engine Plan</h3><p>How TwinEarth.ai reaches game-engine quality on the web: AI and deep-learning models, GPU pipeline, viewer technology and the three-phase roadmap.</p><a class=dl href="#engineRoadmap">Read the Plan</a></div>
 </div>
 <div id=video30 style="margin-top:1.2rem"><h3>TwinEarth.ai — 30-Second Video</h3>
-<video controls preload="metadata" poster="/results/realworld/preview_3d_real.jpg" style="width:100%;max-width:960px;border-radius:14px;border:1px solid var(--line);background:#000">
+<video controls preload="none" poster="/results/realworld/preview_3d_real.jpg" style="width:100%;max-width:960px;border-radius:14px;border:1px solid var(--line);background:#000">
 <source src="/results/twinearth_demo.mp4" type="video/mp4"></video>
 <p><a class=dl href="/results/twinearth_demo.mp4" download>Download 30-Second Video</a></p></div>
 </section>
@@ -1699,11 +1700,21 @@ load();
 <script>
 (function(){
  var els=document.querySelectorAll("main>section,header .hero");
+ // Black-screen fix (29 Dec 2026): giant sections on a phone can never
+ // reach a 6% visibility threshold, so they stayed opacity:0 forever and
+ // the page looked black. Reveal on any intersection, plus failsafes.
+ function showAll(){els.forEach(function(e){e.classList.add("in")})}
  if("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches){
   els.forEach(function(e){e.classList.add("reveal")});
   var io=new IntersectionObserver(function(en){en.forEach(function(x){
-   if(x.isIntersecting){x.target.classList.add("in");io.unobserve(x.target)}})},{threshold:.06});
+   if(x.isIntersecting){x.target.classList.add("in");io.unobserve(x.target)}})},
+   {threshold:0,rootMargin:"0px 0px 12% 0px"});
   els.forEach(function(e){io.observe(e)});
+  setTimeout(function(){els.forEach(function(e){
+   var r=e.getBoundingClientRect();
+   if(r.top<innerHeight&&r.bottom>0)e.classList.add("in")})},600);
+  setTimeout(showAll,4000);
+  addEventListener("hashchange",function(){setTimeout(showAll,350)});
  }
  var b=document.getElementById("toTop");
  addEventListener("scroll",function(){b.style.display=scrollY>700?"flex":"none"},{passive:true});
