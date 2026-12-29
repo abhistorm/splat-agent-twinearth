@@ -36,6 +36,8 @@ KNOWLEDGE_BASE = [
 ]
 
 LLM_OPTIONS = [
+    {"id": "pollinations", "name": "Pollinations AI (default)",
+     "note": "Server secret key from POLLINATIONS_API_KEY, or your own Pollinations key in the browser. Tools still calculate every number."},
     {"id": "open", "name": "Open model under TwinEarth.ai control",
      "note": "Privacy and ownership best. Needs GPU capacity."},
     {"id": "commercial", "name": "Commercial LLM API",
@@ -43,7 +45,7 @@ LLM_OPTIONS = [
     {"id": "hybrid", "name": "Hybrid (recommended)",
      "note": "Small local model for routing, stronger model only for hard reasoning."},
     {"id": "byo", "name": "Bring your own model key",
-     "note": "Enterprise users use their own licence. Key stays in your browser, never sent to TwinEarth.ai servers."},
+     "note": "Your Pollinations key stays in your browser and is sent only to Pollinations, never to TwinEarth.ai servers."},
 ]
 
 
@@ -443,15 +445,22 @@ def build3d_chat(text):
 
 
 def llm_info(text):
+    status = ai_agent.pollinations_status()
+    configured = ("The TwinEarth.ai server Pollinations key is configured."
+                  if status["server_key_configured"] else
+                  "The TwinEarth.ai server Pollinations key is not configured yet: "
+                  "add POLLINATIONS_API_KEY in Vercel, or paste your own "
+                  "Pollinations key in Bring your own key above and it will be "
+                  "used directly from your browser.")
     return _reply("llm_options",
-                  "Four LLM routes are ready in the selector above the chat. "
-                  "Recommended: hybrid. Small local model routes routine work, "
-                  "stronger model only for hard reasoning, and all numbers still "
-                  "come from TwinEarth.ai tools, never invented by the LLM. "
-                  "Bring-your-own-key stays in your browser only.",
-                  _plan("Explained LLM licensing options"),
-                  {"options": LLM_OPTIONS}, actions=["show_llm"],
-                  suggestions=["Ask: what can you do"], confidence=90)
+                  "Pollinations AI is now the default LLM route in the selector "
+                  "above the chat, model " + status["model"] + ". " + configured +
+                  " All numbers still come from TwinEarth.ai tools, never "
+                  "invented by the LLM.",
+                  _plan("Explained Pollinations AI route"),
+                  {"options": LLM_OPTIONS, "pollinations": status},
+                  actions=["show_llm"],
+                  suggestions=["Ask: what can you do"], confidence=95)
 
 
 def capabilities(text):
@@ -837,7 +846,7 @@ def _compound(text):
                   limits=[lim for r in results for lim in r.get("limits", [])])
 
 
-def chat(message: str, llm: str = "hybrid", history=None) -> dict:
+def chat(message: str, llm: str = "pollinations", history=None) -> dict:
     started = time.time()
     text = (message or "").strip()
     if not text:
@@ -864,7 +873,9 @@ def chat(message: str, llm: str = "hybrid", history=None) -> dict:
         {"knowledge_base": [k["tool"] for k in KNOWLEDGE_BASE]})
     result = _reply("general", ai["answer"],
                     _plan("Understood the request", "Matched to knowledge base"),
-                    {"source": ai["source"]},
+                    {"source": ai["source"], "provider": ai.get("provider"),
+                     "model": ai.get("model"),
+                     "server_key_configured": ai.get("server_key_configured")},
                     suggestions=["Building height",
                                  "Import image and make 3D model",
                                  "Build 3D from my description",

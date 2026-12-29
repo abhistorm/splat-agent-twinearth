@@ -348,7 +348,7 @@ def agent_ask(body: AskIn):
 
 class ChatIn(BaseModel):
     message: str
-    llm: str = "hybrid"
+    llm: str = "pollinations"
     history: list = []
 
 
@@ -356,6 +356,12 @@ class ChatIn(BaseModel):
 def agent_chat_endpoint(body: ChatIn):
     """Agentic Chat: understand, plan, run tools, verify, repair, explain."""
     return agent_chat.chat(body.message, body.llm, body.history[-8:])
+
+
+@app.get("/agent/llm-status")
+def agent_llm_status():
+    """Pollinations status for the UI. Never returns any key value."""
+    return ai_agent.pollinations_status()
 
 
 @app.get("/agent/knowledge")
@@ -1555,7 +1561,7 @@ async function llAsk(){
    body:JSON.stringify({question:'Low light multimodel context: '+q,context:window.llContext||null})});
   const j=await r.json();
   ans.innerHTML='<div class=job><b> LLM orchestrator:</b> '+escLL(j.answer)+
-   '<br><span style="color:var(--mut)">Source: '+(j.source==='ai'?' live LLM':' deterministic rules fallback; live LLM did not respond')+'</span></div>';
+   '<br><span style="color:var(--mut)">Source: '+(j.source&&j.source.indexOf('pollinations')===0?' Pollinations AI':' live LLM':' deterministic rules fallback; live LLM did not respond')+'</span></div>';
  }catch(err){ans.innerHTML='<p> Orchestrator unreachable: '+escLL(err.message)+'</p>';}}
 
 async function llColmapZip(){const d=window.llColmap;if(!d){alert('Run an image first');return;}
@@ -2225,7 +2231,7 @@ async function runLlm(){
    context:window.llContext||null})});
  var j=await r.json();
  out('llm').innerHTML='<p>'+escS(j.answer)+'</p><p style="color:var(--mut)">Source: '
-  +(j.source==='ai'?'live LLM':'deterministic rules fallback; live LLM did not respond')+'</p>';
+  +(j.source&&j.source.indexOf('pollinations')===0?'Pollinations AI':'live LLM':'deterministic rules fallback; live LLM did not respond')+'</p>';
 }
 window.runStudio=async function(kind){
  try{

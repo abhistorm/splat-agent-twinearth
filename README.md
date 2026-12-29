@@ -149,6 +149,20 @@ VS Code setup (local run, F5 debugging, tasks): see `VSCODE.md`.
 
 **You need:** Python 3.10+ and Git. No GPU and no API key are needed for
 the dashboard, agents, world-map twin builder, upload agent or tests.
+
+**Pollinations AI (default LLM):** create a secret key at
+`enter.pollinations.ai/keys` and set it only as a server environment
+variable, for example in Vercel project settings:
+
+```text
+POLLINATIONS_API_KEY=your_secret_key
+POLLINATIONS_MODEL=openai/gpt-5.4-nano   (optional)
+```
+
+Never commit the key or put it in browser code. Without it, TwinEarth.ai
+tries the legacy free Pollinations endpoint and then its own rules, and
+the chat page also accepts a visitor's own Pollinations key, which stays
+in that browser and is sent only to Pollinations.
 A GPU is only needed for the official 3DGS training itself — use the
 free Colab notebook for that (below).
 
