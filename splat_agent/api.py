@@ -1398,10 +1398,10 @@ async function llConvert(c,source,file,token,nirCanvas){
  px.fillStyle='#07110b';px.fillRect(0,0,720,520);
  const step=Math.max(2,Math.floor(Math.max(w,h)/180));let points=[];
  for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){const i=y*w+x,z=gray[i]/255;
-  const sx=70+(x/w)*430+(y/h)*150,sy=390-(y/h)*210-z*150;
+  const sx=70+(x/w)*430+(y/h)*150,sy=390-(y/h)*210-Math.pow(z,1.3)*72;
   px.fillStyle='rgb('+src.data[i*4]+','+src.data[i*4+1]+','+src.data[i*4+2]+')';
   px.fillRect(sx,sy,2.4,2.4);
-  points.push((x/w*10).toFixed(4)+' '+(z*2.2).toFixed(4)+' '+(y/h*10).toFixed(4)+' '+src.data[i*4]+' '+src.data[i*4+1]+' '+src.data[i*4+2]);}
+  points.push((x/w*10).toFixed(4)+' '+(Math.pow(z,1.3)*1.15).toFixed(4)+' '+(y/h*10).toFixed(4)+' '+src.data[i*4]+' '+src.data[i*4+1]+' '+src.data[i*4+2]);}
  px.fillStyle='#e8eef4';px.font='bold 20px system-ui';px.fillText('Point cloud relief preview',24,34);
  px.font='14px system-ui';px.fillText(points.length.toLocaleString()+' points · brightness height proxy · drag model in 3D viewer',24,58);
  const ply='ply\\nformat ascii 1.0\\ncomment TwinEarth.ai lowlight converted point cloud, brightness height proxy\\nelement vertex '+points.length+'\\nproperty float x\\nproperty float y\\nproperty float z\\nproperty uchar red\\nproperty uchar green\\nproperty uchar blue\\nend_header\\n'+points.join('\\n');
@@ -1970,7 +1970,7 @@ window.runDepthAnything=async function(){
   for(var y=0;y<dh;y+=step)for(var x=0;x<dw;x+=step){
    var idx=y*dw+x;
    var d01=vals?((vals[idx]-mn)/Math.max(1e-9,(mx-mn))):(dd[idx*ch]/255);
-   var px=(x/dw-0.5)*10, py=(0.5-y/dh)*10*(dh/dw), pz=d01*3.2;
+   var px=(x/dw-0.5)*10, py=(0.5-y/dh)*10*(dh/dw), pz=Math.pow(d01,1.25)*1.9;
    pts.push(px.toFixed(4)+' '+py.toFixed(4)+' '+pz.toFixed(4)+' '+cdat[idx*4]+' '+cdat[idx*4+1]+' '+cdat[idx*4+2]);
   }
   var ply='ply\\nformat ascii 1.0\\ncomment TwinEarth.ai Depth Anything V2 Small browser model\\n'+
@@ -2057,7 +2057,7 @@ async function runDepth(f){
  for(var y=0;y<dh;y+=step)for(var x=0;x<dw;x+=step){
   var idx=y*dw+x;
   var d01=vals?((vals[idx]-mn)/Math.max(1e-9,mx-mn)):(dd[idx*ch]/255);
-  pts.push(((x/dw-0.5)*10).toFixed(4)+' '+((0.5-y/dh)*10*(dh/dw)).toFixed(4)+' '+(d01*3.2).toFixed(4)+' '+cdat[idx*4]+' '+cdat[idx*4+1]+' '+cdat[idx*4+2]);}
+  pts.push(((x/dw-0.5)*10).toFixed(4)+' '+((0.5-y/dh)*10*(dh/dw)).toFixed(4)+' '+(Math.pow(d01,1.25)*1.9).toFixed(4)+' '+cdat[idx*4]+' '+cdat[idx*4+1]+' '+cdat[idx*4+2]);}
  var ply='ply\\nformat ascii 1.0\\ncomment TwinEarth.ai Depth Anything V2 Small browser model\\nelement vertex '+pts.length+'\\nproperty float x\\nproperty float y\\nproperty float z\\nproperty uchar red\\nproperty uchar green\\nproperty uchar blue\\nend_header\\n'+pts.join('\\n');
  var plyUrl=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
  out('depth').innerHTML='<img src="'+dc.toDataURL('image/png')+'" alt="AI depth map" style="max-width:100%">'
@@ -2123,7 +2123,7 @@ async function runRoutes(f){
  var pstep=Math.max(2,Math.floor(Math.max(w,h)/180)),pcount=0;
  for(var py=0;py<h;py+=pstep)for(var pxx=0;pxx<w;pxx+=pstep){var pi=py*w+pxx,z=grayArr[pi]/255;
   px.fillStyle='rgb('+d[pi*4]+','+d[pi*4+1]+','+d[pi*4+2]+')';
-  px.fillRect(70+(pxx/w)*430+(py/h)*150,390-(py/h)*210-z*150,2.4,2.4);pcount++;}
+  px.fillRect(70+(pxx/w)*430+(py/h)*150,390-(py/h)*210-Math.pow(z,1.3)*72,2.4,2.4);pcount++;}
  px.fillStyle='#e8eef4';px.font='bold 20px system-ui';px.fillText('Point cloud relief preview',24,34);
  px.font='14px system-ui';px.fillText(pcount.toLocaleString()+' points, brightness height proxy',24,58);
  var feat={brightness:sum/n,dark:dark/n,texture:Math.min(1,tex/n*8),blur:0.2};

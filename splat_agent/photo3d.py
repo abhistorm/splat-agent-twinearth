@@ -37,8 +37,12 @@ def estimate_depth(img: Image.Image, grid: int = 260, shape=None) -> np.ndarray:
     not measured geometry.
     """
     gw,gh=shape if shape else (grid,grid)
-    small=img.convert("RGB").resize((gw,gh),Image.LANCZOS)
-    grid_w,grid_h=gw,gh
+    # Estimate depth on a small grid, then upsample smoothly. Per-pixel
+    # texture at full resolution was creating needle spikes in the model.
+    scale=min(1.0,150.0/max(gw,gh))
+    ew,eh=max(24,int(gw*scale)),max(24,int(gh*scale))
+    small=img.convert("RGB").resize((ew,eh),Image.LANCZOS)
+    grid_w,grid_h=ew,eh
     arr=np.asarray(small,dtype=np.float64)/255.0
     lum=arr.mean(axis=2); sat=arr.max(axis=2)-arr.min(axis=2)
     yy,xx=np.mgrid[0:grid_h,0:grid_w]
@@ -46,7 +50,7 @@ def estimate_depth(img: Image.Image, grid: int = 260, shape=None) -> np.ndarray:
     # local texture/sharpness: blurred |gradient|
     gx=np.zeros_like(lum); gy=np.zeros_like(lum)
     gx[:,1:]=np.abs(np.diff(lum,axis=1)); gy[1:,:]=np.abs(np.diff(lum,axis=0))
-    tex=_blur(gx+gy,3); tex/=max(tex.max(),1e-9)
+    tex=_blur(gx+gy,8); tex/=max(tex.max(),1e-9)
     # k-means colour segmentation (6 clusters), foreground = central clusters
     px=arr.reshape(-1,3); rng=np.random.default_rng(7)
     cents=px[rng.choice(len(px),6,replace=False)]
@@ -60,15 +64,40 @@ def estimate_depth(img: Image.Image, grid: int = 260, shape=None) -> np.ndarray:
         m=lab==k
         if m.sum()>50: fg[m]=cw[m].mean()  # how central this colour segment is
     vertical=yy/max(grid_h,1)  # lower in frame usually nearer (ground plane prior)
-    depth=(0.30*centre+0.22*fg+0.16*sat+0.14*tex+0.10*vertical+0.08*(1-lum))
-    depth=_guided(depth,lum,r=8,eps=0.008)
-    depth=_guided(depth,lum,r=3,eps=0.004)
-    depth=(depth-depth.min())/max(depth.max()-depth.min(),1e-9)
+    depth=(0.26*centre+0.30*fg+0.08*sat+0.03*tex+0.20*vertical+0.13*(1-lum))
+    depth=_guided(depth,lum,r=10,eps=0.03)
+    depth=_clean_depth(depth)
+    if (ew,eh)!=(gw,gh):
+        depth=np.asarray(Image.fromarray((depth*255).astype(np.uint8)).resize(
+            (gw,gh),Image.BICUBIC),dtype=np.float64)/255.0
+        depth=_clean_depth(depth)
     return depth
 
 
+def _clean_depth(depth):
+    """Remove spikes: percentile clip, median, blur, soft peak compression."""
+    lo,hi=np.percentile(depth,[2,98])
+    d=np.clip((depth-lo)/max(hi-lo,1e-9),0,1)
+    img=Image.fromarray((d*255).astype(np.uint8)).filter(ImageFilter.MedianFilter(5))
+    d=np.asarray(img,dtype=np.float64)/255.0
+    r=max(2,min(d.shape)//28)
+    d=_blur(d,r); d=_blur(d,r)
+    d=np.tanh(1.55*d)/np.tanh(1.55)  # compress peaks, no needles
+    return np.clip(d,0,1)
+
+
+def _taper(depth):
+    """Fade height to a flat base at the borders: a solid slab, no curtains."""
+    rows,cols=depth.shape
+    def ramp(n,margin):
+        t=np.clip(np.minimum(np.arange(n),np.arange(n)[::-1])/max(margin,1),0,1)
+        return t*t*(3-2*t)
+    win=np.outer(ramp(rows,rows*0.13),ramp(cols,cols*0.10))
+    return depth*win
+
+
 def photo_to_3d(data: bytes, name: str = "photo",
-                grid: int = 360, depth_scale: float = 22.0) -> dict:
+                grid: int = 360, depth_scale: float = 13.0) -> dict:
     """Return PLY text + preview JPEG bytes + stats for one photo."""
     img = Image.open(io.BytesIO(data)).convert("RGB")
     aspect = img.height / img.width
@@ -84,13 +113,14 @@ def photo_to_3d(data: bytes, name: str = "photo",
     grad = np.zeros_like(depth)
     grad[:, 1:] += np.abs(np.diff(depth, axis=1))
     grad[1:, :] += np.abs(np.diff(depth, axis=0))
+    depth=_taper(depth)
     points = []
     for r in range(rows):
         for c in range(cols):
-            if grad[r, c] > 0.10:
+            if grad[r, c] > 0.07:
                 continue
             d = float(depth[r, c])
-            spread = 0.88 + 0.24 * d
+            spread = 0.94 + 0.10 * d
             x = (c / (cols - 1) - 0.5) * 100 * spread
             y = (0.5 - r / (rows - 1)) * 100 * rows / cols * spread
             z = d * depth_scale
@@ -114,22 +144,36 @@ def _render_preview(colour: np.ndarray, depth: np.ndarray) -> bytes:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-
+    
     rows, cols = depth.shape
-    step = max(1, cols // 140)
-    d = depth[::step, ::step]
+    step = max(1, cols // 150)
+    d = _taper(_clean_depth(depth[::step, ::step].copy()))
     c = colour[::step, ::step].astype(np.float64) / 255.0
-    yy, xx = np.mgrid[0:d.shape[0], 0:d.shape[1]]
-    fig = plt.figure(figsize=(8, 6))
-    ax = fig.add_subplot(111, projection="3d")
-    ax.plot_surface(xx, yy, d * 28, facecolors=c, rstride=1, cstride=1,
-                    linewidth=0, antialiased=False, shade=False)
-    ax.set_title("3D model from your photo (relief preview)")
+    h, w = d.shape
+    aspect = h / max(w, 1)
+    xx, yy = np.meshgrid(np.linspace(0, 100, w), np.linspace(0, 100 * aspect, h))
+    z = d * 15.0
+    # Manual hillshade so the relief reads as solid form, not flat colour.
+    gz_y, gz_x = np.gradient(z)
+    shade = np.clip(0.72 - gz_x * 0.55 + gz_y * 0.35, 0.38, 1.18)
+    face = np.clip(c * shade[:, :, None], 0, 1)
+    fig = plt.figure(figsize=(10, 6.2))
+    fig.patch.set_facecolor("#08111d")
+    ax = fig.add_axes([0, 0, 1, 1], projection="3d")
+    ax.set_facecolor("#08111d")
+    ax.plot_surface(xx, yy, z, facecolors=face, rstride=1, cstride=1,
+                    linewidth=0, antialiased=True, shade=False)
+    ax.set_title("3D model from your photo (relief preview)", color="#e8eef4",
+                 fontsize=15, fontweight="bold", pad=0, y=0.96)
     ax.set_axis_off()
-    ax.view_init(elev=32, azim=-58)
-    fig.tight_layout()
+    ax.set_xlim(0, 100); ax.set_ylim(0, 100 * aspect); ax.set_zlim(-1, 17)
+    try:
+        ax.set_box_aspect((1, aspect, 0.20), zoom=1.22)
+    except Exception:
+        pass
+    ax.view_init(elev=30, azim=-52)
     buf = io.BytesIO()
-    fig.savefig(buf, format="jpg", dpi=120)
+    fig.savefig(buf, format="jpg", dpi=130, facecolor=fig.get_facecolor())
     plt.close(fig)
     return buf.getvalue()
 
@@ -181,7 +225,7 @@ def multiview_to_3d(views, max_points: int = 170000) -> dict:
                 # Local relief plane facing the arc centre.
                 lx = (c / (cols - 1) - 0.5) * 72
                 ly = (0.5 - r / (rows - 1)) * 72 * rows / cols
-                lz = d * 16.0
+                lz = d * 10.0
                 # Place on arc: rotate around Y, push out to radius.
                 wx = lx * ca + (radius - lz) * sa
                 wz = -lx * sa + (radius - lz) * ca - radius
