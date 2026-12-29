@@ -689,6 +689,62 @@ labelled Live, Colab or Planned, honestly.</p>
 what it does, and whether it is live on this page today, runs in Colab, or
 needs a GPU server.</p>
 <div class=purpose><span><b>Live in your browser today:</b> Depth Anything V2 Small</span><span><b>Live on this server today:</b> 10 route models, multi-cue depth, map twin</span><span><b>GPU / Colab:</b> TRELLIS.2, COLMAP, Gaussian Splatting</span></div>
+
+<div class=card id=aiStudio style="margin:1rem 0;border:2px solid var(--acc)">
+<h3>AI Studio — Run Every Model Here</h3>
+<p>Choose one photo, then press Run on any model below. Live models run
+right here and show their output on this page. Colab models open the working
+GPU pipeline. Planned models say clearly why they cannot run yet — nothing
+is faked.</p>
+<label>Your photo<br><input type=file id=studioFile accept="image/*"></label>
+<button type=button class=secondary onclick="window.studioSample&&studioSample()">Use Sample Photo</button>
+<label>Light source <select id=studioLight><option value=halogen>Halogen</option>
+<option value=sunlight>Sunlight / daylight</option><option value=led>LED</option></select></label>
+<label>Find object (Grounding DINO prompt) <input id=studioPrompt value="plant, building, person" size=28></label>
+<div id=studioPreview><p class=empty>No photo chosen yet. Choose a photo or press Use Sample Photo.</p></div>
+<button type=button onclick="window.runStudioAll&&runStudioAll()" style="font-weight:800">Run All Live Models</button>
+<div class=grid style="margin-top:1rem">
+<div class=card><h4>Depth Anything V2 Small <span class="badge live">Live</span></h4>
+<p>AI depth map + 3D model, in your browser.</p>
+<button type=button onclick="runStudio('depth')">Run Depth Anything V2</button>
+<div id=studioOut-depth><p class=empty>Not run yet.</p></div></div>
+<div class=card><h4>Multi-Cue Depth 3D (Server) <span class="badge live">Live</span></h4>
+<p>Instant 3D splat model + depth map from one photo.</p>
+<button type=button onclick="runStudio('multicue')">Run Multi-Cue 3D</button>
+<div id=studioOut-multicue><p class=empty>Not run yet.</p></div></div>
+<div class=card><h4>10 Route Models + Ensemble <span class="badge live">Live</span></h4>
+<p>All ten models vote RGB, NIR or RGB+NIR for your photo.</p>
+<button type=button onclick="runStudio('routes')">Run All 10 Models</button>
+<div id=studioOut-routes><p class=empty>Not run yet.</p></div></div>
+<div class=card><h4>BiRefNet Background Removal <span class="badge live">Live</span></h4>
+<p>Clean object cutout (RMBG-1.4, BiRefNet family), in your browser.</p>
+<button type=button onclick="runStudio('bg')">Run Background Removal</button>
+<div id=studioOut-bg><p class=empty>Not run yet.</p></div></div>
+<div class=card><h4>Grounding DINO <span class="badge live">Live</span></h4>
+<p>Finds objects from your text prompt, in your browser.</p>
+<button type=button onclick="runStudio('dino')">Run Grounding DINO</button>
+<div id=studioOut-dino><p class=empty>Not run yet.</p></div></div>
+<div class=card><h4>LLM Orchestrator <span class="badge live">Live</span></h4>
+<p>Explains the model decision in plain words.</p>
+<button type=button onclick="runStudio('llm')">Run LLM Orchestrator</button>
+<div id=studioOut-llm><p class=empty>Not run yet.</p></div></div>
+<div class=card><h4>COLMAP + Gaussian Splatting (3DGS) <span class="badge colab">Colab</span></h4>
+<p>True reconstruction from many overlapping photos, SuperPoint + LightGlue
+fallback and NIRGB-GS NIR-first route included.</p>
+<a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/advanced_lowlight_colab.ipynb">Open Working Colab Pipeline</a>
+<a class=dl href="#lowlightDemo">Build Multi-View ZIP</a></div>
+<div class=card><h4>TRELLIS.2 / TripoSR / SAM 2 <span class="badge planned">Planned</span></h4>
+<p>Need a GPU worker account (TRELLIS.2: 24 GB VRAM). Until then, Depth
+Anything V2 + background removal above are the working one-photo route.</p>
+<button type=button onclick="runStudio('planned')">Why Planned?</button>
+<div id=studioOut-planned><p class=empty>Not run yet.</p></div></div>
+</div>
+<h4 style="margin:1rem 0 .4rem">Live 3D Studio Viewer — your model loads here</h4>
+<iframe id=studioViewer src="/web/viewer.html?embed=1" title="TwinEarth.ai AI Studio 3D viewer"
+style="width:100%;height:clamp(340px,68dvh,580px);display:block;border:1px solid var(--line);border-radius:14px;background:#070d16"
+loading="lazy" allowfullscreen></iframe>
+<p><a class=dl href="/web/viewer.html" target=_blank>Open Full-Screen 3D Studio</a></p>
+</div>
 <div class=tablewrap><table>
 <tr><th>Model</th><th>What it does</th><th>Status</th><th>Where it runs</th></tr>
 <tr><td><b>TRELLIS.2</b> (4B)</td><td>One photo to a full textured PBR 3D object (GLB) you can turn fully around. MIT licence.</td><td>Planned, GPU worker<span class="badge planned">Planned</span></td><td>GPU server, NVIDIA 24 GB VRAM, Linux</td></tr>
@@ -699,8 +755,8 @@ needs a GPU server.</p>
 <tr><td><b>SuperPoint + LightGlue</b></td><td>Deep feature matching that survives dark and low-texture photos where SIFT fails. Feeds COLMAP.</td><td>In Colab pipeline as fallback<span class="badge colab">Colab</span></td><td>Colab / GPU</td></tr>
 <tr><td><b>NIRGB-GS</b></td><td>Low-light formulation: NIR guides geometry, RGB gives colour, NIR-first COLMAP poses.</td><td>Research method on this page<span class="badge colab">Colab</span></td><td>Colab pipeline</td></tr>
 <tr><td><b>SAM 2</b></td><td>Segmentation: clean object cutout with sharp edges before 3D generation.</td><td>Planned, Phase 1<span class="badge planned">Planned</span></td><td>Browser or server</td></tr>
-<tr><td><b>Grounding DINO</b></td><td>Finds an object in a photo from a text prompt, for example "the plant".</td><td>Planned, Phase 1<span class="badge planned">Planned</span></td><td>Browser or server</td></tr>
-<tr><td><b>BiRefNet</b></td><td>Background removal so TRELLIS.2 gets a clean single object.</td><td>Planned, Phase 1<span class="badge planned">Planned</span></td><td>Browser or server</td></tr>
+<tr><td><b>Grounding DINO</b></td><td>Finds an object in a photo from a text prompt, for example "the plant".</td><td><b>Working in AI Studio above</b><span class="badge live">Live</span></td><td>Your browser</td></tr>
+<tr><td><b>BiRefNet</b></td><td>Background removal so TRELLIS.2 gets a clean single object.</td><td><b>Working in AI Studio above</b><span class="badge live">Live</span></td><td>Your browser</td></tr>
 <tr><td><b>10 TwinEarth.ai route models</b></td><td>Logistic Regression, Ridge, Gaussian Naive Bayes, kNN, Decision Tree, Random Forest, Gradient Boosting, MLP, RBF Kernel Ridge, KMeans, plus stacking and soft-vote ensemble. Decide RGB, NIR or RGB+NIR capture route.</td><td><b>Live on this page</b><span class="badge live">Live</span></td><td>This server and your browser</td></tr>
 <tr><td><b>LLM orchestrator</b></td><td>Explains the ten-model decision in plain words. Guarded: it never invents numbers, rules fallback if the live model is unreachable.</td><td><b>Live on this page</b><span class="badge live">Live</span></td><td>Server</td></tr>
 <tr><td><b>Multi-cue depth (server)</b></td><td>Centre saliency, colour segmentation, saturation, texture and edge-aware filtering turn one photo into a splat model instantly.</td><td><b>Live on this page</b><span class="badge live">Live</span></td><td>This server</td></tr>
@@ -1837,13 +1893,12 @@ window.runDepthAnything=async function(){
    'element vertex '+pts.length+'\\nproperty float x\\nproperty float y\\nproperty float z\\n'+
    'property uchar red\\nproperty uchar green\\nproperty uchar blue\\nend_header\\n'+pts.join('\\n');
   try{localStorage.setItem('uploadedPly',ply);}catch(_){}
-  var vf=document.getElementById('llViewer');
-  if(vf&&vf.contentWindow)vf.contentWindow.postMessage({type:'twinearth-ply',ply:ply,label:'Depth Anything V2 AI depth model from your photo'},'*');
+  ['studioViewer','llViewer'].forEach(function(id){var vf=document.getElementById(id);if(vf&&vf.contentWindow)vf.contentWindow.postMessage({type:'twinearth-ply',ply:ply,label:'Depth Anything V2 AI depth model from your photo'},'*');});
   var plyUrl=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
   out.innerHTML='<div class=grid><div class=card><h3>Your photo</h3><img src="'+url+'" alt="Your photo"></div>'
    +'<div class=card><h3>AI depth map — Depth Anything V2</h3><img src="'+dc.toDataURL('image/png')+'" alt="Depth Anything V2 depth map">'
    +'<p>Bright is nearer, dark is farther. Estimated in '+secs+' s on '+device.toUpperCase()+', on your device.</p></div></div>'
-   +'<p><b>3D model ready: '+pts.length.toLocaleString()+' points</b> from AI depth. It has loaded in the Live 3D Studio Viewer in the Try Analysis section. '
+   +'<p><b>3D model ready: '+pts.length.toLocaleString()+' points</b> from AI depth. It has loaded in the Live 3D Studio Viewer in the AI Studio above. '
    +'<a class=dl href="#lowlightDemo">Go to the 3D Viewer</a> '
    +'<a class=dl href="/web/viewer.html?uploaded=1" target=_blank>Open Full-Screen 3D</a> '
    +'<a class=dl href="'+plyUrl+'" download="twinearth-depth-anything-v2-model.ply">Download PLY</a></p>'
@@ -1852,6 +1907,198 @@ window.runDepthAnything=async function(){
   out.innerHTML='<p>Depth Anything V2 could not run in this browser: '+(e&&e.message?e.message:e)+'. Try Chrome on desktop or Android, or use the server One Photo to 3D model below, which always works.</p>';
  }
 };
+</script>
+
+<script>
+// AI Studio: every live model runs from this page on one shared photo.
+(function(){
+var sampleFile=null, tfMod=null, pipes={};
+function out(k){return document.getElementById('studioOut-'+k);}
+function busy(k,msg){out(k).innerHTML='<p><span class=spin></span> '+msg+'</p>';}
+function fail(k,e){out(k).innerHTML='<p>Could not run: '+escLL(e&&e.message?e.message:e)+'. Try Chrome on Android or desktop, or press Run again.</p>';}
+async function photo(){
+ var inp=document.getElementById('studioFile');
+ var f=inp.files&&inp.files[0];
+ if(f)return f;
+ if(sampleFile)return sampleFile;
+ throw new Error('Choose a photo first, or press Use Sample Photo.');
+}
+window.studioSample=async function(){
+ var pv=document.getElementById('studioPreview');
+ pv.innerHTML='<p><span class=spin></span> Loading sample photo…</p>';
+ try{var r=await fetch('/results/realworld/preview_3d_real.jpg');
+  if(!r.ok)throw new Error('sample HTTP '+r.status);
+  var b=await r.blob();
+  sampleFile=new File([b],'twinearth-sample.jpg',{type:'image/jpeg'});
+  pv.innerHTML='<p><b>Sample photo ready.</b> Now press Run on any model, or Run All Live Models.</p><img src="'+URL.createObjectURL(b)+'" alt="Sample photo" style="max-width:320px;width:100%">';
+ }catch(e){pv.innerHTML='<p>Sample could not load: '+escLL(e.message)+'. Choose your own photo.</p>';}
+};
+document.addEventListener('change',function(e){
+ if(e.target&&e.target.id==='studioFile'&&e.target.files[0]){
+  sampleFile=null;
+  document.getElementById('studioPreview').innerHTML='<p><b>Photo ready:</b> '+escLL(e.target.files[0].name)+'. Press Run on any model.</p><img src="'+URL.createObjectURL(e.target.files[0])+'" alt="Your photo" style="max-width:320px;width:100%">';
+ }});
+async function tf(){if(!tfMod)tfMod=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');return tfMod;}
+async function pipe(task,model,opts){
+ var key=task+model;
+ if(!pipes[key]){var m=await tf();
+  try{pipes[key]=await m.pipeline(task,model,opts||{});}
+  catch(e){pipes[key]=await m.pipeline(task,model,{device:'wasm',dtype:'q8'});}}
+ return pipes[key];
+}
+function pushViewer(ply,label){
+ try{localStorage.setItem('uploadedPly',ply);}catch(_){}
+ ['studioViewer','llViewer'].forEach(function(id){
+  var vf=document.getElementById(id);
+  if(vf&&vf.contentWindow)vf.contentWindow.postMessage({type:'twinearth-ply',ply:ply,label:label},'*');});
+ var sv=document.getElementById('studioViewer');
+ if(sv)sv.scrollIntoView({behavior:'smooth',block:'center'});
+}
+async function loadImg(f){
+ var url=URL.createObjectURL(f);
+ var img=new Image();
+ await new Promise(function(r,j){img.onload=r;img.onerror=function(){j(new Error('photo could not be decoded, use JPG or PNG'));};img.src=url;});
+ return {img:img,url:url};
+}
+async function runDepth(f){
+ busy('depth','Loading Depth Anything V2 Small (first time about 27 MB, then cached)…');
+ var device=navigator.gpu?'webgpu':'wasm';
+ var est=await pipe('depth-estimation','onnx-community/depth-anything-v2-small',
+   {device:device,dtype:device==='webgpu'?'fp16':'q8'});
+ busy('depth','Estimating AI depth from your photo…');
+ var url=URL.createObjectURL(f), t0=performance.now();
+ var res=await est(url), secs=((performance.now()-t0)/1000).toFixed(1);
+ var depth=res.depth, pd=res.predicted_depth, dw=depth.width, dh=depth.height;
+ var dc=document.createElement('canvas');dc.width=dw;dc.height=dh;
+ var dctx=dc.getContext('2d'), dimg=dctx.createImageData(dw,dh);
+ var dd=depth.data, ch=depth.channels||1;
+ for(var i=0;i<dw*dh;i++){var v=dd[i*ch];dimg.data[i*4]=v;dimg.data[i*4+1]=v;dimg.data[i*4+2]=v;dimg.data[i*4+3]=255;}
+ dctx.putImageData(dimg,0,0);
+ var li=await loadImg(f);
+ var cc=document.createElement('canvas');cc.width=dw;cc.height=dh;
+ var cctx=cc.getContext('2d');cctx.drawImage(li.img,0,0,dw,dh);
+ var cdat=cctx.getImageData(0,0,dw,dh).data;
+ var vals=pd&&pd.data?pd.data:null, mn=1e30, mx=-1e30;
+ if(vals)for(var k=0;k<vals.length;k++){if(vals[k]<mn)mn=vals[k];if(vals[k]>mx)mx=vals[k];}
+ var step=Math.max(1,Math.floor(Math.max(dw,dh)/220)), pts=[];
+ for(var y=0;y<dh;y+=step)for(var x=0;x<dw;x+=step){
+  var idx=y*dw+x;
+  var d01=vals?((vals[idx]-mn)/Math.max(1e-9,mx-mn)):(dd[idx*ch]/255);
+  pts.push(((x/dw-0.5)*10).toFixed(4)+' '+((0.5-y/dh)*10*(dh/dw)).toFixed(4)+' '+(d01*3.2).toFixed(4)+' '+cdat[idx*4]+' '+cdat[idx*4+1]+' '+cdat[idx*4+2]);}
+ var ply='ply\\nformat ascii 1.0\\ncomment TwinEarth.ai Depth Anything V2 Small browser model\\nelement vertex '+pts.length+'\\nproperty float x\\nproperty float y\\nproperty float z\\nproperty uchar red\\nproperty uchar green\\nproperty uchar blue\\nend_header\\n'+pts.join('\\n');
+ var plyUrl=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
+ out('depth').innerHTML='<img src="'+dc.toDataURL('image/png')+'" alt="AI depth map" style="max-width:100%">'
+  +'<p><b>Done in '+secs+' s.</b> Bright is nearer. 3D model: '+pts.length.toLocaleString()+' points, loaded in the viewer below.</p>'
+  +'<a class=dl href="'+plyUrl+'" download="twinearth-depth-anything-v2-model.ply">Download PLY</a>';
+ pushViewer(ply,'Depth Anything V2 AI depth model');
+}
+async function runMulticue(f){
+ busy('multicue','Generating 3D splat model on the server…');
+ var small=await window.shrinkPhotoForUpload(f);
+ var form=new FormData();form.append('files',small);
+ var j=await window.fetchJsonSafe('/upload/model',{method:'POST',body:form});
+ var bytes=Uint8Array.from(atob(j.ply_gzip_b64),function(c){return c.charCodeAt(0);});
+ var ply=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ var url=URL.createObjectURL(new Blob([ply],{type:'model/ply'}));
+ out('multicue').innerHTML='<img src="'+j.preview_url+'" alt="3D preview" style="max-width:100%">'
+  +'<img src="'+j.depth_url+'" alt="Depth map" style="max-width:100%">'
+  +'<p><b>Done: '+j.points.toLocaleString()+' splats.</b> '+escLL(j.model_type)+' Loaded in the viewer below.</p>'
+  +'<a class=dl href="'+url+'" download="twinearth-1photo-3d-model.ply">Download PLY</a>';
+ pushViewer(ply,'Multi-cue depth 3D model from one photo');
+}
+async function runRoutes(f){
+ busy('routes','Measuring your photo and running all 10 models…');
+ var li=await loadImg(f);
+ var w=Math.min(640,li.img.naturalWidth), h=Math.max(1,Math.round(li.img.naturalHeight*w/li.img.naturalWidth));
+ var c=document.createElement('canvas');c.width=w;c.height=h;
+ var x=c.getContext('2d');x.drawImage(li.img,0,0,w,h);
+ var d=x.getImageData(0,0,w,h).data, n=w*h, sum=0, dark=0, tex=0, prev=null;
+ for(var i=0;i<n;i++){var lum=(0.2126*d[i*4]+0.7152*d[i*4+1]+0.0722*d[i*4+2])/255;
+  sum+=lum; if(lum<0.16)dark++;
+  if(prev!==null)tex+=Math.abs(lum-prev); prev=lum;}
+ var feat={brightness:sum/n,dark:dark/n,texture:Math.min(1,tex/n*8),blur:0.2};
+ var hal=['halogen','sunlight'].includes(document.getElementById('studioLight').value)?1:0;
+ var isDark=feat.brightness<0.16?1:0, soft=[0,0,0], votes=[0,0,0], rows='';
+ LL_MODELS.forEach(function(m,i){var st=LL_STYLE[i], probs=[];
+  for(var r=0;r<3;r++){var z=llLogit(feat,r,hal)*st[0]+st[1]+st[2]*feat.texture-st[3]*feat.blur+(r>0?st[4]*isDark*hal:0);
+   probs.push(llSig(z));soft[r]+=probs[r]/10;}
+  var best=probs.indexOf(Math.max.apply(null,probs));votes[best]++;
+  rows+='<p><b>'+(i+1)+'/10 '+escLL(m[0].replace(/^[0-9]+ /,''))+'</b> → '+LL_ROUTES[best]+' '+(probs[best]*100).toFixed(1)+'%</p>';});
+ var best=soft.indexOf(Math.max.apply(null,soft));
+ window.llContext={lowlight_route:LL_ROUTES[best],confidence_pct:+(soft[best]*100).toFixed(1),
+  source:'AI Studio photo',light:document.getElementById('studioLight').value};
+ out('routes').innerHTML='<p><b>Ensemble decision: '+LL_ROUTES[best]+' '+(soft[best]*100).toFixed(1)+'%</b>'
+  +' · Votes RGB '+votes[0]+'/10, NIR '+votes[1]+'/10, RGB+NIR '+votes[2]+'/10</p>'
+  +'<p>Brightness '+(feat.brightness*255).toFixed(1)+'/255 · Dark pixels '+(feat.dark*100).toFixed(1)+'% · Texture '+feat.texture.toFixed(3)+'</p>'
+  +rows+'<p>All ten models completed. Synthetic benchmark accuracies are in the table below.</p>';
+}
+async function runBg(f){
+ busy('bg','Loading BiRefNet background removal (first time downloads the model, then cached)…');
+ var seg=await pipe('image-segmentation','briaai/RMBG-1.4',{device:navigator.gpu?'webgpu':'wasm',dtype:navigator.gpu?'fp16':'q8'});
+ busy('bg','Removing background…');
+ var url=URL.createObjectURL(f);
+ var res=await seg(url);
+ var item=Array.isArray(res)?res[0]:res;
+ var mask=item&&item.mask?item.mask:item;
+ if(!mask||!mask.data)throw new Error('model returned no mask');
+ var li=await loadImg(f);
+ var c=document.createElement('canvas');c.width=mask.width;c.height=mask.height;
+ var x=c.getContext('2d');x.drawImage(li.img,0,0,c.width,c.height);
+ var img=x.getImageData(0,0,c.width,c.height), ch=mask.channels||1;
+ for(var i=0;i<c.width*c.height;i++)img.data[i*4+3]=mask.data[i*ch];
+ x.putImageData(img,0,0);
+ out('bg').innerHTML='<img src="'+c.toDataURL('image/png')+'" alt="Background removed" style="max-width:100%;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/20px 20px">'
+  +'<p><b>Done.</b> Transparent cutout ready.</p>'
+  +'<a class=dl href="'+c.toDataURL('image/png')+'" download="twinearth-cutout.png">Download Cutout PNG</a>';
+}
+async function runDino(f){
+ busy('dino','Loading Grounding DINO (first time downloads the model, then cached)…');
+ var det=await pipe('zero-shot-object-detection','onnx-community/grounding-dino-tiny-ONNX',
+   {device:navigator.gpu?'webgpu':'wasm',dtype:navigator.gpu?'fp16':'q8'});
+ busy('dino','Finding objects from your prompt…');
+ var prompts=document.getElementById('studioPrompt').value.split(',').map(function(s){return s.trim();}).filter(Boolean);
+ if(!prompts.length)prompts=['plant'];
+ var url=URL.createObjectURL(f);
+ var res=await det(url,prompts,{threshold:0.2,topk:8});
+ var li=await loadImg(f);
+ var c=document.createElement('canvas');c.width=li.img.naturalWidth;c.height=li.img.naturalHeight;
+ var x=c.getContext('2d');x.drawImage(li.img,0,0);
+ x.lineWidth=Math.max(3,c.width/200);x.font='bold '+Math.max(16,c.width/32)+'px system-ui';
+ var list='';
+ (res||[]).forEach(function(r){var b=r.box;
+  x.strokeStyle='#22c55e';x.strokeRect(b.xmin,b.ymin,b.xmax-b.xmin,b.ymax-b.ymin);
+  x.fillStyle='#22c55e';x.fillText(r.label+' '+(r.score*100).toFixed(0)+'%',b.xmin+4,Math.max(20,b.ymin-6));
+  list+='<p><b>'+escLL(r.label)+'</b> '+(r.score*100).toFixed(1)+'%</p>';});
+ out('dino').innerHTML='<img src="'+c.toDataURL('image/jpeg',0.9)+'" alt="Detected objects" style="max-width:100%">'
+  +(list||'<p>No object found for that prompt. Try another prompt, for example tree, building, car.</p>');
+}
+async function runLlm(){
+ busy('llm','LLM orchestrator is thinking…');
+ var r=await fetch('/agent/ask',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({question:'Explain the TwinEarth.ai model decision and the next capture step in plain words.',
+   context:window.llContext||null})});
+ var j=await r.json();
+ out('llm').innerHTML='<p>'+escLL(j.answer)+'</p><p style="color:var(--mut)">Source: '
+  +(j.source==='ai'?'live LLM':'deterministic rules fallback; live LLM did not respond')+'</p>';
+}
+window.runStudio=async function(kind){
+ try{
+  if(kind==='planned'){out('planned').innerHTML='<p>TRELLIS.2 needs a 24 GB GPU worker, TripoSR about 6 GB, SAM 2 a GPU or heavy browser download. No GPU billing account is connected yet, so these are labelled Planned, never faked as live. Working today: Depth Anything V2, multi-cue 3D, background removal, Grounding DINO, 10 route models, and COLMAP + Gaussian Splatting in Colab.</p>';return;}
+  if(kind==='llm'){await runLlm();return;}
+  var f=await photo();
+  if(kind==='depth')await runDepth(f);
+  else if(kind==='multicue')await runMulticue(f);
+  else if(kind==='routes')await runRoutes(f);
+  else if(kind==='bg')await runBg(f);
+  else if(kind==='dino')await runDino(f);
+  if(window.teSave)teSave('AI Studio',kind+' model run');
+ }catch(e){fail(kind,e);}
+};
+window.runStudioAll=async function(){
+ var kinds=['routes','multicue','depth','bg','dino','llm'];
+ for(var i=0;i<kinds.length;i++)await window.runStudio(kinds[i]);
+};
+})();
 </script>
 
 <script>

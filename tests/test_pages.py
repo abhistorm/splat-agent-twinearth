@@ -45,6 +45,17 @@ class TestHomePages(unittest.TestCase):
         self.assertEqual(r.status_code, 307)
         self.assertEqual(r.headers["location"], "/web/viewer.html")
 
+    def test_ai_studio_every_model_runnable_on_page(self):
+        r = self.client.get("/home/ai-models/")
+        self.assertEqual(r.status_code, 200)
+        for marker in ("id=aiStudio", "id=studioFile", "id=studioViewer",
+                       "Run All Live Models", "runStudio('depth')",
+                       "runStudio('multicue')", "runStudio('routes')",
+                       "runStudio('bg')", "runStudio('dino')",
+                       "runStudio('llm')", "Depth Anything V2",
+                       "Grounding DINO", "BiRefNet", "COLMAP"):
+            self.assertIn(marker, r.text)
+
 
 if __name__ == "__main__":
     unittest.main()
