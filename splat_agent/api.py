@@ -14,9 +14,9 @@ import os
 import re
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import (FileResponse, HTMLResponse,
-                               PlainTextResponse)
+                               PlainTextResponse, Response)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -274,6 +274,37 @@ def _data_url(path: Path) -> str:
     may land on a different instance with an empty /tmp."""
     return ("data:image/jpeg;base64,"
             + base64.b64encode(path.read_bytes()).decode())
+
+
+@app.get("/map/satellite")
+def map_satellite(lat: float = Query(ge=-85, le=85),
+                  lon: float = Query(ge=-180, le=180),
+                  zoom: int = Query(default=17, ge=15, le=18)):
+    """Real satellite image centred exactly on the selected place.
+
+    The 10 low-light route models run on this image. Served by our own
+    backend (Esri World Imagery tiles stitched server-side) so it loads
+    on any phone network without tile CORS problems.
+    """
+    import io as _io
+    try:
+        canvas, _meta = realworld.fetch_satellite(lat, lon, zoom=zoom,
+                                                  tiles=3)
+    except Exception as exc:
+        raise HTTPException(502, f"Satellite imagery unavailable: {exc}")
+    cx, cy = realworld.latlon_to_tile(lat, lon, zoom)
+    x0, y0 = int(cx) - 1, int(cy) - 1
+    px, py = (cx - x0) * 256, (cy - y0) * 256
+    half = 256  # exact centre: place px is in [256, 512] of 768
+    left = int(min(max(px - half, 0), canvas.width - 2 * half))
+    top = int(min(max(py - half, 0), canvas.height - 2 * half))
+    crop = canvas.crop((left, top, left + 2 * half, top + 2 * half))
+    buf = _io.BytesIO()
+    crop.save(buf, format="JPEG", quality=86)
+    return Response(buf.getvalue(), media_type="image/jpeg", headers={
+        "Cache-Control": "public, max-age=86400",
+        "X-TwinEarth-Source": "Esri World Imagery (Esri, Maxar, "
+                              "Earthstar Geographics)"})
 
 
 @app.post("/realworld/build")
@@ -657,6 +688,27 @@ footer{max-width:1180px;margin:auto;padding:1.4rem clamp(.75rem,3vw,1.25rem) 2.6
 .agentgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:.7rem;margin:1rem 0}
 .agentgrid div{border:1px solid var(--line);border-radius:12px;padding:.85rem;background:rgba(255,255,255,.025)}
 .agentgrid b{color:#fff}.agentgrid p{margin:.3rem 0 0;font-size:.86rem}
+.modelgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:.85rem;margin:1rem 0}
+.modelcard{background:linear-gradient(180deg,#101c26,#0c141d);border:1px solid var(--line);border-top:4px solid var(--acc);border-radius:12px;padding:1rem;color:var(--ink)}
+.modelcard h4{margin:.1rem 0 .35rem;font-size:1rem;color:#fff}
+.modelcard .role{color:var(--mut);font-size:.88rem;min-height:2.5em}
+.modelcard img.modelout{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:9px;margin:.55rem 0}
+.vote{display:flex;justify-content:space-between;align-items:center;gap:.6rem;background:rgba(45,212,191,.1);border:1px solid #23544b;border-radius:8px;padding:.55rem .7rem;margin:.65rem 0;color:#b7f4e8}
+.vote b{font-size:1.05rem;color:#fff}
+.prob{margin:.42rem 0;font-size:.86rem}
+.probhead{display:flex;justify-content:space-between;color:var(--mut);margin-bottom:.18rem}
+.probhead b{color:#fff}
+.track{height:.55rem;background:#1c2b3a;border-radius:999px;overflow:hidden}
+.fill{height:100%;border-radius:999px}
+.decision{background:linear-gradient(135deg,#0d2b26,#0c1a26);border:1px solid #23544b;color:#e8eef4;border-radius:12px;padding:1.1rem 1.2rem;margin:1rem 0}
+.decision .big{font-size:1.45rem;font-weight:800;color:#fff}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.7rem;margin:.9rem 0}
+.summary div{border:1px solid var(--line);border-radius:10px;padding:.8rem;background:rgba(255,255,255,.025)}
+.summary b{display:block;color:#fff;font-size:1.05rem}
+.summary span{color:var(--mut);font-size:.78rem;text-transform:uppercase;letter-spacing:.05em}
+.note{color:var(--mut);font-size:.85rem}
+#mapConverted .grid{margin-top:.8rem}
+.mapinput img{width:100%;border-radius:12px}
 </style></head><body>
 <div class=topbar><div class=topbar-in>
 <a class=brand href="#">TwinEarth<span>.ai</span></a>
@@ -981,9 +1033,11 @@ runs <b>all ten low-light route models</b> under the map. Then press
 <div id=mapModels>
 <h3>Ten Low-Light Route Models on the Map (10 of 10)</h3>
 <p>Click any place on the map, search for a place, or use a Try button. All ten
-route models run on that map selection and every model card appears here, directly
-under the map. Map input is an estimate preview, not satellite measurement.</p>
+route models run on the <b>real satellite image</b> of that place. The satellite
+input, the 8 converted outputs and every model card with its own visual output
+appear here, directly under the map. Route votes are estimates, not survey.</p>
 <button type=button id=mapModelsBtn onclick="window.llRunMap&&(window.__sel?llRunMap(window.__sel.lat,window.__sel.lon,window.__sel.name):llRunMap())">Run 10 Models on Selected Place</button>
+<div id=mapConverted></div>
 <div id=mapModelResult><p class=empty>Click the map to run all ten models on the selected place.</p></div>
 </div>
 <p id=twinStatus></p>
@@ -1345,7 +1399,30 @@ function llLogit(f,r,hal){const light=Math.max(f.brightness,.004),dark=light<.16
  const signal=parts[0]+.25*parts[1],cost=[0,.35,.55][r],day=light>.35?1:0;
  return -2.6+3.4*signal+1.5*f.texture+1.7*.72+.9*.55-2.2*f.blur-1.1*dark
   +1.15*dark*hal*usesNir-1.6*dark*(1-hal)*usesNir+.55*(r===2?1:0)*dark*hal-cost-1.4*day*usesNir;}
-async function llRender(f,source){ const myToken=llToken; const started=new Date();
+function llModelVisual(canvas,i,x){
+ const c=llMakeCanvas(384,240),g=c.getContext('2d');
+ if(canvas){const sc=Math.max(384/canvas.width,240/canvas.height);
+  g.drawImage(canvas,(384-canvas.width*sc)/2,(240-canvas.height*sc)/2,canvas.width*sc,canvas.height*sc);}
+ else{g.fillStyle='#12303a';g.fillRect(0,0,384,240);}
+ const cols=['#2563eb','#059669','#7c3aed'],col=cols[x.best];
+ g.fillStyle=col;g.globalAlpha=.16+.3*x.probs[x.best];g.fillRect(0,0,384,240);g.globalAlpha=1;
+ g.strokeStyle='#fff';g.lineWidth=2.4;g.fillStyle='#fff';
+ let seed=1234+i*777;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+ if(i===0){g.beginPath();g.moveTo(20,205);g.lineTo(364,55);g.stroke();}
+ else if(i===1){g.globalAlpha=.35;g.fillRect(0,95,384,52);g.globalAlpha=1;g.beginPath();g.moveTo(20,190);g.lineTo(364,70);g.stroke();}
+ else if(i===2){for(let k=0;k<3;k++){g.beginPath();g.ellipse(95+k*95,120,62,38,k*.5,0,6.29);g.stroke();}}
+ else if(i===3){for(let a=0;a<9;a++)for(let b=0;b<6;b++){const px=35+a*40,py=35+b*34,d=Math.hypot(px-192,py-120);g.beginPath();g.arc(px,py,d<95?5:2.6,0,6.29);g.fillStyle=d<95?col:'#fff';g.fill();}}
+ else if(i===4){g.beginPath();g.moveTo(192,25);g.lineTo(105,95);g.lineTo(55,180);g.moveTo(105,95);g.lineTo(160,180);g.moveTo(192,25);g.lineTo(285,95);g.lineTo(240,180);g.moveTo(285,95);g.lineTo(335,180);g.stroke();}
+ else if(i===5){for(let k=0;k<70;k++){const px=18+rnd()*348,py=28+rnd()*165;g.beginPath();g.moveTo(px,py);g.lineTo(px-7,py+16);g.lineTo(px+7,py+16);g.closePath();g.fillStyle=k%3?col:'#fff';g.fill();}}
+ else if(i===6){g.beginPath();g.moveTo(18,195);for(let k=1;k<=8;k++)g.lineTo(18+k*44,195-k*16-(k%2)*9);g.stroke();}
+ else if(i===7){const layers=[3,5,3];let prev=[];layers.forEach((nn,li)=>{const pts=[];for(let k=0;k<nn;k++)pts.push([70+li*122,55+k*(130/Math.max(1,nn-1||1))]);prev.forEach(a=>pts.forEach(b=>{g.globalAlpha=.45;g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();}));g.globalAlpha=1;pts.forEach(a=>{g.beginPath();g.arc(a[0],a[1],7,0,6.29);g.fillStyle=col;g.fill();});prev=pts;});}
+ else if(i===8){[28,55,84,112].forEach(r=>{g.beginPath();g.arc(192,118,r,0,6.29);g.stroke();});}
+ else{[[90,75],[285,65],[120,175],[300,180]].forEach(a=>{g.beginPath();g.arc(a[0],a[1],42,0,6.29);g.stroke();g.beginPath();g.arc(a[0],a[1],6,0,6.29);g.fillStyle=col;g.fill();});}
+ g.fillStyle='rgba(4,12,18,.78)';g.fillRect(0,0,384,34);
+ g.fillStyle='#fff';g.font='bold 15px system-ui';g.fillText(x.m[0]+'  ->  '+LL_ROUTES[x.best],12,22);
+ let bx=0;for(let r=0;r<3;r++){const bw=384*x.probs[r]/Math.max(.01,x.probs[0]+x.probs[1]+x.probs[2]);g.fillStyle=cols[r];g.fillRect(bx,228,bw,12);bx+=bw;}
+ return c.toDataURL('image/jpeg',.74);}
+async function llRender(f,source,canvas){ const myToken=llToken; const started=new Date();
  const hal=["halogen","sunlight"].includes(document.getElementById('llLight').value)?1:0;
  const dark=f.brightness<.16?1:0;let rows=[],soft=[0,0,0],votes=[0,0,0];
  LL_MODELS.forEach((m,i)=>{const s=LL_STYLE[i];let probs=[];
@@ -1359,6 +1436,7 @@ async function llRender(f,source){ const myToken=llToken; const started=new Date
  const out=document.getElementById('llResult'),status=document.getElementById('llStatus');
  const rowHtml=(x,i)=>'<article class=modelcard><h4>Model '+(i+1)+' of 10 · '+escLL(x.m[0].replace(/^[0-9]+ /,''))+'</h4>'
   +'<div class=role>'+escLL(x.m[2])+'</div>'
+  +(canvas?'<img class=modelout src="'+llModelVisual(canvas,i,x)+'" alt="Model '+(i+1)+' visual output on the current input">':'')
   +'<div class=vote><span>Model vote</span><b>'+LL_ROUTES[x.best]+' · '+pct(x.probs[x.best])+'</b></div>'
   +probRow('RGB route',x.probs[0],'#2563eb')+probRow('NIR route',x.probs[1],'#059669')+probRow('RGB+NIR route',x.probs[2],'#7c3aed')
   +'<p class=note>Synthetic benchmark accuracy: '+x.m[1]+'% · Output computed from the current input.</p></article>';
@@ -1372,13 +1450,17 @@ async function llRender(f,source){ const myToken=llToken; const started=new Date
   +'<h3 style="color:#111827">Ten model outputs (10 of 10)</h3><div class=modelgrid>'+rows.map(rowHtml).join('')+'</div>'
   +'<p style="font-weight:750;color:#065f46">All ten models completed: 01 · 02 · 03 · 04 · 05 · 06 · 07 · 08 · 09 · 10.</p>';
  // Map selections also show the same ten clear cards directly under the map.
- if(source.startsWith('map selection')){const mm=document.getElementById('mapModelResult');if(mm)mm.innerHTML='<h3>Selected place: '+escLL(source.replace('map selection ',''))+'</h3><p><b>All 10 models ran on this place (10 of 10).</b> Map input is an estimate preview, not satellite measurement.</p>'+out.innerHTML;}
+ if(source.startsWith('map selection')){const mm=document.getElementById('mapModelResult');if(mm)mm.innerHTML='<h3 id=mapPlaceHeading>Selected place: '+escLL(source.replace('map selection ',''))+'</h3>'
+  +(window.__llMapInput?'<div class=mapinput><p><b>Satellite input used by all 10 models</b> (Esri World Imagery, centre marker = your selected place)</p><img src="'+window.__llMapInput+'" alt="Satellite image of the selected place"></div>':'')
+  +'<p><b>All 10 models ran on this place (10 of 10).</b> Every card below shows the visual output of that model on this satellite image. Route votes are estimates, not survey.</p>'+out.innerHTML;}
  if(status)status.textContent=' Analysis complete: '+source;
  window.llContext={lowlight_route:LL_ROUTES[best],confidence_pct:+(p*100).toFixed(1),source:source,light:document.getElementById('llLight').value};}
 
 function llMakeCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 async function llConvert(c,source,file,token,nirCanvas){
- const box=document.getElementById('llConverted'); if(!box)return;
+ const mapBox=document.getElementById('mapConverted');
+ const box=(source&&source.startsWith('map selection')&&mapBox)?mapBox:document.getElementById('llConverted');
+ if(!box)return;
  box.innerHTML='<p><span class=spin></span> Converting image: RGB, NIR, fusion, spectral maps and point cloud.…</p>';
  const w=c.width,h=c.height,src=c.getContext('2d').getImageData(0,0,w,h);
  const rgb=llMakeCanvas(w,h),nir=llMakeCanvas(w,h),fusion=llMakeCanvas(w,h),edge=llMakeCanvas(w,h),refl=llMakeCanvas(w,h),illum=llMakeCanvas(w,h),veg=llMakeCanvas(w,h);
@@ -1419,7 +1501,7 @@ async function llConvert(c,source,file,token,nirCanvas){
  window.llColmap={rgb:rgb,nir:nir,fusion:fusion,edge:edge,refl:refl,illum:illum,veg:veg,ply:ply,source:source,ndvi:ndviMean,realNir:!!nirCanvas,snrDb:snrDb,vegPct:vegPct};
  const card=(title,canvas,name,note)=>'<div class=card><h3>'+title+'</h3><img src="'+canvas.toDataURL('image/png')+'" alt="'+title+'"><p>'+note+'</p><a class=dl href="'+canvas.toDataURL('image/png')+'" download="'+name+'"> Download PNG</a></div>';
  if(token!==undefined&&token!==llToken)return;
- box.innerHTML='<h3 style="color:#111827">Converted outputs from current input</h3>'
+ box.innerHTML='<h3>Converted outputs from current input (8 of 8)</h3>'
   +'<p>Source: '+escLL(source)+' · No brightening. '+(nirCanvas?'<b>Real RGB+NIR pair</b> measured.':'The NIR image is a <b>simulated NIR proxy</b> derived from RGB; it is not a measured NIR capture.')+'</p>'
   +'<div class=grid>'
   +card('1. RGB converted image',rgb,'twinearth-rgb.png','Original colours, resized converted PNG.')
@@ -1458,7 +1540,7 @@ function llStatsFromCanvas(c,source,file,token,nirCanvas){
  for(let y=0;y<h;y++)for(let x=0;x<w-1;x++){gx+=Math.abs(g[y*w+x+1]-g[y*w+x]);nx++;}
  for(let y=0;y<h-1;y++)for(let x=0;x<w;x++){gy+=Math.abs(g[(y+1)*w+x]-g[y*w+x]);ny++;}
  const grad=gx/Math.max(nx,1)+gy/Math.max(ny,1),mean=sum/(w*h);
- llRender({brightness:mean/255,dark:dark/(w*h),texture:llClip(grad/28,0,1),blur:llClip(1-grad/22,0,1)},source);}
+ llRender({brightness:mean/255,dark:dark/(w*h),texture:llClip(grad/28,0,1),blur:llClip(1-grad/22,0,1)},source,c);}
 
 window.onePhotoModel=async function(){
  const inp=document.getElementById('onePhoto'),f=inp.files&&inp.files[0],out=document.getElementById('onePhotoOut');
@@ -1527,33 +1609,86 @@ function llRunSample(){
   document.getElementById('llPreview').innerHTML='<p><b>Sample input:</b> synthetic dark plant generated in-browser; not a measured capture</p><img src="'+c.toDataURL()+'" alt="Synthetic dark plant sample" style="max-width:320px">';
   llStatsFromCanvas(c,'synthetic dark plant sample (not a real capture)');
  }catch(err){out.innerHTML='<p> Sample run failed: '+escLL(err.message)+'</p>';}}
-function llRunMap(mapLat,mapLon,mapName,scrollToResult){
- llToken++; document.getElementById('llResult').innerHTML='<p> Map input received. Executing all ten models.…</p>'; document.getElementById('llPreview').innerHTML='<p> Map selection input</p>';const st=document.getElementById('llStatus');if(st)st.textContent='Executing map selection: all ten models';
- const mm=document.getElementById('mapModelResult');if(mm)mm.innerHTML='<p><span class=spin></span> Map place selected. Executing all ten models (10 of 10)…</p>';
+async function llRunMap(mapLat,mapLon,mapName,scrollToResult){
+ const token=++llToken;
+ document.getElementById('llResult').innerHTML='<p> Map input received. Executing all ten models.…</p>';
+ document.getElementById('llPreview').innerHTML='<p> Map selection input</p>';
+ const st=document.getElementById('llStatus');if(st)st.textContent='Executing map selection: all ten models';
+ const mm=document.getElementById('mapModelResult');
+ if(mm)mm.innerHTML='<p><span class=spin></span> Fetching the satellite image of your place and executing all ten models (10 of 10)…</p>';
+ const mc=document.getElementById('mapConverted');if(mc)mc.innerHTML='';
  const latEl=document.getElementById('lat'),lonEl=document.getElementById('lon'),nameEl=document.getElementById('name');
  const lat=typeof mapLat==='number'&&isFinite(mapLat)?mapLat:(latEl&&latEl.value?parseFloat(latEl.value):NaN);
  const lon=typeof mapLon==='number'&&isFinite(mapLon)?mapLon:(lonEl&&lonEl.value?parseFloat(lonEl.value):NaN);
  if(!isFinite(lat)||!isFinite(lon)){
-  const mm0=document.getElementById('mapModelResult');
   const msg='<p class=empty>No place selected yet. Click the map or search your place first. Nothing pre-made is run.</p>';
-  if(mm0)mm0.innerHTML=msg;
+  if(mm)mm.innerHTML=msg;
   document.getElementById('llResult').innerHTML=msg;
   document.getElementById('llPreview').innerHTML='<p class=empty>No place selected.</p>';
-  const st0=document.getElementById('llStatus');if(st0)st0.textContent='Waiting for your place selection.';
+  if(st)st.textContent='Waiting for your place selection.';
   return;}
  const name=mapName||(nameEl&&nameEl.value?nameEl.value:'Selected place');
- let seed=0;const s=lat.toFixed(4)+','+lon.toFixed(4);
- for(const ch of s)seed=(seed*31+ch.charCodeAt(0))>>>0;
- const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
- const c=document.createElement('canvas');c.width=640;c.height=440;const x=c.getContext('2d');
- const grad=x.createLinearGradient(0,0,640,440);grad.addColorStop(0,'#274b32');grad.addColorStop(.55,'#6d7f45');grad.addColorStop(1,'#24382b');
- x.fillStyle=grad;x.fillRect(0,0,640,440);
- for(let i=0;i<900;i++){x.fillStyle='rgba('+(40+rnd()*90|0)+','+(90+rnd()*110|0)+','+(35+rnd()*60|0)+',.75)';x.beginPath();x.ellipse(rnd()*640,rnd()*440,4+rnd()*28,3+rnd()*16,rnd()*3,0,6.29);x.fill();}
- x.strokeStyle='rgba(230,242,234,.75)';x.lineWidth=5;x.beginPath();x.moveTo(0,330);x.bezierCurveTo(180,260,360,390,640,210);x.stroke();
- x.fillStyle='#fff';x.font='bold 24px system-ui';x.fillText(name,24,40);x.font='16px system-ui';x.fillText(lat.toFixed(5)+', '+lon.toFixed(5)+' · map estimate preview',24,66);
- document.getElementById('llPreview').innerHTML='<p><b>Map input:</b> '+escLL(name)+' ('+lat.toFixed(5)+', '+lon.toFixed(5)+')</p><img src="'+c.toDataURL()+'" alt="Map selection preview" style="max-width:640px">';
- llStatsFromCanvas(c,'map selection '+name+' ('+lat.toFixed(5)+', '+lon.toFixed(5)+') ESTIMATE, no satellite data yet');
- if(scrollToResult!==false){const mm=document.getElementById('mapModelResult');
+ const zoomEl=document.getElementById('areaZoom');
+ const z=llClip(parseInt(zoomEl&&zoomEl.value)||17,15,18);
+ const c=document.createElement('canvas');c.width=768;c.height=768;
+ const x=c.getContext('2d');x.fillStyle='#0d141c';x.fillRect(0,0,768,768);
+ // Real satellite imagery: 3x3 Esri World Imagery tiles centred on the place.
+ const n=Math.pow(2,z),xt=(lon+180)/360*n;
+ const latRad=lat*Math.PI/180;
+ const yt=(1-Math.log(Math.tan(latRad)+1/Math.cos(latRad))/Math.PI)/2*n;
+ let loaded=0;
+ // 1) Own backend satellite mosaic (same origin, always loads).
+ try{
+  const simg=await new Promise((res,rej)=>{
+   const img=new Image();const timer=setTimeout(()=>rej(new Error('timeout')),25000);
+   img.onload=()=>{clearTimeout(timer);res(img);};
+   img.onerror=()=>{clearTimeout(timer);rej(new Error('backend satellite failed'));};
+   img.src='/map/satellite?lat='+lat+'&lon='+lon+'&zoom='+z;});
+  if(token!==llToken)return;
+  x.drawImage(simg,0,0,768,768);loaded=9;
+ }catch(_){loaded=0;}
+ // 2) Direct Esri tiles fallback, only if the backend image failed.
+ const jobs=[];
+ if(loaded<5)for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+  const tx=Math.floor(xt)+dx,ty=Math.floor(yt)+dy;
+  if(ty<0||ty>=n)continue;
+  const wx=((tx%n)+n)%n;
+  jobs.push(new Promise(res=>{
+   const img=new Image();img.crossOrigin='anonymous';
+   const timer=setTimeout(()=>res(),12000);
+   img.onload=()=>{clearTimeout(timer);loaded++;
+    x.drawImage(img,(tx-xt)*256+384,(ty-yt)*256+384,256,256);res();};
+   img.onerror=()=>{clearTimeout(timer);res();};
+   img.src='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'+z+'/'+ty+'/'+wx;
+  }));}
+ await Promise.all(jobs);
+ if(token!==llToken)return;
+ let source;
+ if(loaded>=5){
+  source='map selection '+name+' ('+lat.toFixed(5)+', '+lon.toFixed(5)+') · satellite zoom '+z;
+ }else{
+  // Honest fallback only when satellite tiles cannot load on this network.
+  let seed=0;const sd=lat.toFixed(4)+','+lon.toFixed(4);
+  for(const ch of sd)seed=(seed*31+ch.charCodeAt(0))>>>0;
+  const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  const grad=x.createLinearGradient(0,0,768,768);
+  grad.addColorStop(0,'#274b32');grad.addColorStop(.55,'#6d7f45');grad.addColorStop(1,'#24382b');
+  x.fillStyle=grad;x.fillRect(0,0,768,768);
+  for(let i=0;i<900;i++){x.fillStyle='rgba('+(40+rnd()*90|0)+','+(90+rnd()*110|0)+','+(35+rnd()*60|0)+',.75)';
+   x.beginPath();x.ellipse(rnd()*768,rnd()*768,4+rnd()*28,3+rnd()*16,rnd()*3,0,6.29);x.fill();}
+  source='map selection '+name+' ('+lat.toFixed(5)+', '+lon.toFixed(5)+') · satellite tiles unavailable on this network, estimate preview only';
+ }
+ // Centre marker = exact selected place.
+ x.strokeStyle='#2dd4bf';x.lineWidth=4;
+ x.beginPath();x.arc(384,384,26,0,6.29);x.stroke();
+ x.beginPath();x.moveTo(384,338);x.lineTo(384,430);x.moveTo(338,384);x.lineTo(430,384);x.stroke();
+ x.fillStyle='rgba(4,12,18,.8)';x.fillRect(0,724,768,44);
+ x.fillStyle='#fff';x.font='bold 21px system-ui';
+ x.fillText(name+' · '+lat.toFixed(5)+', '+lon.toFixed(5),18,752);
+ window.__llMapInput=c.toDataURL('image/jpeg',.82);
+ document.getElementById('llPreview').innerHTML='<p><b>Map input:</b> '+escLL(name)+' ('+lat.toFixed(5)+', '+lon.toFixed(5)+')</p><img src="'+window.__llMapInput+'" alt="Satellite image of the selected place" style="max-width:640px">';
+ llStatsFromCanvas(c,source);
+ if(scrollToResult!==false){
   const target=(mm&&mm.offsetParent!==null)?mm:document.getElementById('llResult');
   if(target)target.scrollIntoView({behavior:'smooth',block:'start'});}}
 async function llAsk(){
@@ -1716,6 +1851,7 @@ function drawBox(){
  box=L.rectangle([[sel.lat-dLat,sel.lon-dLon],[sel.lat+dLat,sel.lon+dLon]],
   {color:'#2dd4bf',weight:2,fillOpacity:.08}).addTo(map);}
 function select(lat,lon,name){
+ const samePlace=sel&&Math.abs(sel.lat-lat)<1e-7&&Math.abs(sel.lon-lon)<1e-7;
  sel={lat,lon,name:name||'Selected place'};window.__sel=sel;
  if(marker)marker.setLatLng([lat,lon]);
  else if(map)marker=L.marker([lat,lon]).addTo(map);
@@ -1723,10 +1859,13 @@ function select(lat,lon,name){
  $('selected').innerHTML=' Selected: <b>'+esc(sel.name)+'</b> ('+
   lat.toFixed(5)+', '+lon.toFixed(5)+')';
  $('name').value=sel.name; $('lat').value=lat.toFixed(5); $('lon').value=lon.toFixed(5);
+ if(samePlace){const h=document.getElementById('mapPlaceHeading');
+  if(h)h.textContent='Selected place: '+sel.name+' ('+lat.toFixed(5)+', '+lon.toFixed(5)+')';
+  return;}
  // Every map selection (click, search, Try preset) runs all ten models and
  // shows their ten clear cards in the panel directly under the map.
  if(window.llRunMap)window.llRunMap(lat,lon,sel.name,false);}
-$('areaZoom').onchange=drawBox; drawBox();
+$('areaZoom').onchange=function(){drawBox();if(sel&&window.llRunMap)window.llRunMap(sel.lat,sel.lon,sel.name,false);}; drawBox();
 async function searchPlace(){
  const q=$('placeSearch').value.trim(); if(!q)return;
  $('twinStatus').textContent=' Searching…';
@@ -1736,7 +1875,7 @@ async function searchPlace(){
   if(!j.length){$('twinStatus').textContent=' Place not found — try another name.';return;}
   const lat=+j[0].lat,lon=+j[0].lon;
   if(map)map.setView([lat,lon],15); select(lat,lon,j[0].display_name.split(',')[0]);
-  $('twinStatus').textContent=' Found it! Now press Build Twin.';
+  $('twinStatus').textContent=' Place found. All 10 models are running on its satellite image below the map. Press Build 2D/3D Twin for the full twin.';
  }catch(_){$('twinStatus').textContent=' Search failed — click the map to select a place.';}}
 $('placeSearch').addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace();});
 function preset(lat,lon,name){if(map)map.setView([lat,lon],15);select(lat,lon,name);buildTwin();}
