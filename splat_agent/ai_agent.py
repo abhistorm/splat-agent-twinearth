@@ -32,21 +32,30 @@ def ask_ai(question: str, context: dict | None = None,
                      {"role": "user", "content": user}],
         "model": "openai-fast",
     }).encode()
-    try:
+    for attempt in range(2):
+     try:
         request = urllib.request.Request(
             "https://text.pollinations.ai/", data=payload,
             headers={"User-Agent": "SplatAgent/0.4",
                      "Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.urlopen(request, timeout=min(timeout,18)) as response:
             answer = response.read().decode("utf-8", "replace").strip()
         if answer and "Free limit reached" not in answer:
             return {"answer": answer, "source": "ai"}
-    except Exception:
-        pass
+     except Exception:
+        continue
     return {"answer": _fallback(question, context), "source": "rules"}
 
 
 def _fallback(question: str, context: dict | None) -> str:
+    if context and context.get("lowlight_route"):
+        return (f"Rules fallback: multimodel route is {context.get('lowlight_route')} "
+                f"at {context.get('confidence_pct')}% confidence in {context.get('light')} light. "
+                "No brightening was used and only point-cloud metrics count. "
+                "Next: capture the same plant in RGB and real NIR at 2-3 light levels "
+                "under halogen and LED, export the COLMAP-ready ZIP, and compare pose "
+                "recovery, dense points, Chamfer, RMSE, precision, recall and F-score. "
+                "Synthetic accuracies are not experimental proof.")
     if context and context.get("buildings") is not None:
         return (f"This twin of {context.get('name', 'the selected place')} "
                 f"covers {context.get('width_m')}x{context.get('depth_m')} m "
