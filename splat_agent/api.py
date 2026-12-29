@@ -862,10 +862,10 @@ photos. The AI answers using the latest build/upload context.</p>
 <label><input id=rtk type=checkbox checked> RTK</label>
 <button onclick=create()>Run agents</button>
 <div id=jobs></div><div id=out><p>Agent output will appear here.</p></div></details></section>
-<section><span class=seclabel>Example Outputs</span>
+<section id=examples><span class=seclabel>Example Outputs</span>
 <h2>What the Output Looks Like</h2>
 <p style="color:var(--mut)">Real outputs from the TwinEarth example site, so you know what each product is before you build your own.</p></section>
-<section class=grid>
+<section class=grid id=exampleGrid>
 <div class=card><h3>Example: Real-world 2D orthomosaic — TwinEarth example site</h3><img src="/results/realworld/orthomosaic_real.png" alt="TwinEarth example site satellite orthomosaic">
 <p>Real satellite imagery (Esri World Imagery, 1.1 m/px) stitched over 843×843 m. Sources in /demo/realworld.</p>
 <a class=dl href="/results/realworld/orthomosaic_real.png" download> Download</a></div>
@@ -880,13 +880,13 @@ SfM agent chooses COLMAP vs GLOMAP and GPS-prior strength · Cost agent routes
 to the cheapest fitting GPU · QA predicts PSNR before training · Geo agent
 attaches footprint + 3D Tiles · Troubleshooter auto-fixes known failures.</p></div>
 </section>
-<section class=card><details open><summary>Pipeline Diagnostics — paste a failed COLMAP or training log</summary>
+<section class=card id=diagnostics><details open><summary>Pipeline Diagnostics — paste a failed COLMAP or training log</summary>
 <p>This is a helper tool, not an error: if a COLMAP / training run ever
 fails, paste its log here and the agent tells you the cause and the fix.</p>
 <textarea id=log rows=3 style="width:96%" placeholder="Paste a COLMAP / training log here… (example: ModuleNotFoundError: No module named 'diff_gaussian_rasterization')"></textarea>
 <br><button onclick=diagnose()>Diagnose</button>
 <div id=diagResult></div></details></section>
-<section><span class=seclabel>Section 3 · Research</span>
+<section id=researchIntro><span class=seclabel>Section 3 · Research</span>
 <h2>Low-Light RGB + NIR Research</h2>
 <div class=purpose><span><b>What this is:</b> the research paper and live demo</span><span><b>Read:</b> evidence, method, limitations</span><span><b>Try:</b> interactive analysis in Section 6 of the paper</span></div></section>
 <section id=lowlight class=paper>
@@ -1781,12 +1781,131 @@ window.runDepthAnything=async function(){
 </body></html>"""
 
 
-@app.get("/", response_class=HTMLResponse)
-def dashboard():
+# --- Separate page per feature under /home/ (29 Dec 2026) -----------------
+# slug -> (page title, main> section ids shown, element to scroll to, hero?)
+PAGES = {
+    "home": ("Home", ["start", "allFeatures"], None, True),
+    "features": ("All Features", ["allFeatures"], None, False),
+    "map": ("Map to 3D Twin", ["mapSection"], None, False),
+    "photo": ("Photo to 3D Model", ["uploadSection"], None, False),
+    "examples": ("Example Outputs", ["examples", "exampleGrid"], None, False),
+    "tools": ("Agents and Tools", ["moreTools", "diagnostics"], None, False),
+    "low-light": ("Low-Light RGB + NIR Research",
+                  ["researchIntro", "lowlight"], None, False),
+    "analysis": ("Try Low-Light Analysis", ["lowlight"], "lowlightDemo",
+                 False),
+    "models": ("All 10 Route Models", ["lowlight"], "allModels", False),
+    "colab": ("COLMAP / 3DGS Colab Pipeline", ["lowlight"],
+              "colabGeneration", False),
+    "ai-models": ("AI Models", ["aiModels"], None, False),
+    "depth": ("Depth Anything V2", ["aiModels"], "depthAnything", False),
+    "engine-plan": ("Cinematic 3D Engine Plan", ["engineRoadmap"], None,
+                    False),
+    "video": ("30-Second Video", ["allFeatures"], "video30", False),
+}
+# Old in-page anchors now land on their own page.
+ANCHOR_PAGES = {
+    "start": "/home/", "allFeatures": "/home/features/",
+    "mapSection": "/home/map/", "mapModels": "/home/map/#mapModels",
+    "uploadSection": "/home/photo/", "examples": "/home/examples/",
+    "moreTools": "/home/tools/", "diagnostics": "/home/tools/#diagnostics",
+    "lowlight": "/home/low-light/", "lowlightDemo": "/home/analysis/",
+    "allModels": "/home/models/", "colabGeneration": "/home/colab/",
+    "aiModels": "/home/ai-models/", "depthAnything": "/home/depth/",
+    "engineRoadmap": "/home/engine-plan/", "video30": "/home/video/",
+}
+NAV = [("home", "Home", "/home/"), ("features", "All Features",
+        "/home/features/"), ("map", "Map Twin", "/home/map/"),
+       ("photo", "Photo 3D", "/home/photo/"),
+       ("analysis", "Try Analysis", "/home/analysis/"),
+       ("ai-models", "AI Models", "/home/ai-models/"),
+       ("low-light", "Research", "/home/low-light/"),
+       ("viewer", "3D Viewer", "/web/viewer.html")]
+
+
+def render_page(slug: str) -> str:
+    title, show, focus, hero = PAGES[slug]
+    html = DASHBOARD
+    for anchor, route in ANCHOR_PAGES.items():
+        html = html.replace(f'href="#{anchor}"', f'href="{route}"')
+    html = html.replace('<a class=brand href="#">',
+                        '<a class=brand href="/home/">')
+    nav = "".join(
+        f'<a href="{href}"'
+        + (' class=active aria-current=page' if key == slug else "")
+        + f'>{label}</a>' for key, label, href in NAV)
+    html = re.sub(r"<nav><a href=.*?</nav>", f"<nav>{nav}</nav>", html,
+                  count=1, flags=re.S)
+    html = html.replace(
+        "<title>TwinEarth.ai — Agentic Digital Twin Pipeline</title>",
+        f"<title>{title} · TwinEarth.ai</title>", 1)
+    shown = ",".join(f"main>#{i}" for i in show)
+    css = ("<style>.topbar nav a.active{color:#04211c;background:var(--acc);"
+           "font-weight:750}"
+           f"main>*{{display:none!important}}{shown}{{display:block!important}}"
+           "main>.grid{display:none!important}"
+           + ("main>#exampleGrid{display:grid!important}"
+              if "exampleGrid" in show else "")
+           + ("" if hero else "header{display:none!important}")
+           + ".reveal{opacity:1!important;transform:none!important}"
+           ".pagebar{max-width:1180px;margin:auto;padding:1rem "
+           "clamp(.75rem,3vw,1.25rem) 0;color:var(--mut);font-size:.9rem}"
+           ".pagebar a{color:var(--acc);text-decoration:none}"
+           ".pagebar b{color:#fff}</style>")
+    html = html.replace("</head>", css + "</head>", 1)
+    if not hero:
+        crumb = (f'<div class=pagebar><a href="/home/">Home</a> / '
+                 f"<b>{title}</b></div>")
+        html = html.replace("<header>", crumb + "<header>", 1)
+    if slug == "home":
+        routes = json.dumps(ANCHOR_PAGES)
+        script = ("<script>(function(){var r=" + routes + ";"
+                  "var h=location.hash.slice(1);"
+                  "if(r[h]&&location.pathname!=='/home/')"
+                  "location.replace(r[h]);"
+                  "else if(r[h]&&h!=='start')location.replace(r[h]);})();"
+                  "</script>")
+        html = html.replace("</body>", script + "</body>", 1)
+    if focus:
+        script = ("<script>addEventListener('load',function(){"
+                  f"var e=document.getElementById('{focus}');"
+                  "if(e){e.scrollIntoView();"
+                  "e.style.outline='2px solid var(--acc)';"
+                  "e.style.outlineOffset='6px';"
+                  "setTimeout(function(){e.style.outline=''},2600);}});"
+                  "</script>")
+        html = html.replace("</body>", script + "</body>", 1)
+    return html
+
+
+def _page_response(slug: str) -> HTMLResponse:
     # No-store: phone browsers must never serve a stale dashboard whose
     # buttons point at old JS (models "not running" bug, 29 Dec 2026).
-    return HTMLResponse(DASHBOARD, headers={
+    return HTMLResponse(render_page(slug), headers={
         "Cache-Control": "no-store, max-age=0"})
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard():
+    return _page_response("home")
+
+
+@app.get("/home", response_class=HTMLResponse)
+@app.get("/home/", response_class=HTMLResponse)
+def home_page():
+    return _page_response("home")
+
+
+@app.get("/home/{slug}", response_class=HTMLResponse)
+@app.get("/home/{slug}/", response_class=HTMLResponse)
+def feature_page(slug: str):
+    if slug == "viewer":
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse("/web/viewer.html", status_code=307)
+    if slug not in PAGES:
+        raise HTTPException(404, "No such TwinEarth.ai page. "
+                            "See /home/features/ for every page.")
+    return _page_response(slug)
 
 
 if (ROOT / "results").is_dir():
