@@ -56,13 +56,16 @@ class TestPollinations(unittest.TestCase):
         self.assertEqual(result["source"], "rules")
         self.assertFalse(result["server_key_configured"])
 
-    def test_pollinations_is_default_route_and_ui(self):
-        self.assertEqual(agent_chat.LLM_OPTIONS[0]["id"], "pollinations")
-        self.assertIn("value=pollinations checked", AGENT_SECTION)
-        self.assertIn("gen.pollinations.ai/v1/chat/completions", AGENT_SECTION)
-        self.assertIn("Bring your own Pollinations key", AGENT_SECTION)
+    def test_pollinations_backend_only_ui_hidden(self):
+        # Provider stays wired on the server, never shown/selected in UI.
+        self.assertEqual(agent_chat.LLM_OPTIONS[0]["id"], "backend")
+        for hidden in ("LLM route", "Pollinations", "agllm", "agKey",
+                       "Bring your own", "gen.pollinations.ai",
+                       "POLLINATIONS_API_KEY"):
+            self.assertNotIn(hidden, AGENT_SECTION)
         info = agent_chat.chat("which llm api key do you use")
-        self.assertIn("Pollinations AI is now the default", info["answer"])
+        self.assertIn("runs on the server backend", info["answer"])
+        self.assertNotIn("Pollinations", info["answer"])
 
 
 if __name__ == "__main__":

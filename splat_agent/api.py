@@ -348,26 +348,25 @@ def agent_ask(body: AskIn):
 
 class ChatIn(BaseModel):
     message: str
-    llm: str = "pollinations"
+    llm: str = "backend"  # accepted for compatibility, ignored: backend decides
     history: list = []
 
 
 @app.post("/agent/chat")
 def agent_chat_endpoint(body: ChatIn):
     """Agentic Chat: understand, plan, run tools, verify, repair, explain."""
-    return agent_chat.chat(body.message, body.llm, body.history[-8:])
+    return agent_chat.chat(body.message, "backend", body.history[-8:])
 
 
 @app.get("/agent/llm-status")
 def agent_llm_status():
-    """Pollinations status for the UI. Never returns any key value."""
+    """Backend LLM status (internal). Never returns any key value."""
     return ai_agent.pollinations_status()
 
 
 @app.get("/agent/knowledge")
 def agent_knowledge():
-    return {"knowledge_base": agent_chat.KNOWLEDGE_BASE,
-            "llm_options": agent_chat.LLM_OPTIONS}
+    return {"knowledge_base": agent_chat.KNOWLEDGE_BASE}
 
 
 class Build3DIn(BaseModel):
@@ -1561,7 +1560,7 @@ async function llAsk(){
    body:JSON.stringify({question:'Low light multimodel context: '+q,context:window.llContext||null})});
   const j=await r.json();
   ans.innerHTML='<div class=job><b> LLM orchestrator:</b> '+escLL(j.answer)+
-   '<br><span style="color:var(--mut)">Source: '+(j.source&&j.source.indexOf('pollinations')===0?' Pollinations AI':' live LLM':' deterministic rules fallback; live LLM did not respond')+'</span></div>';
+   '<br><span style="color:var(--mut)">Source: '+(j.source==='rules'?' TwinEarth.ai rules':' TwinEarth.ai backend')+'</span></div>';
  }catch(err){ans.innerHTML='<p> Orchestrator unreachable: '+escLL(err.message)+'</p>';}}
 
 async function llColmapZip(){const d=window.llColmap;if(!d){alert('Run an image first');return;}
@@ -2231,7 +2230,7 @@ async function runLlm(){
    context:window.llContext||null})});
  var j=await r.json();
  out('llm').innerHTML='<p>'+escS(j.answer)+'</p><p style="color:var(--mut)">Source: '
-  +(j.source&&j.source.indexOf('pollinations')===0?'Pollinations AI':'live LLM':'deterministic rules fallback; live LLM did not respond')+'</p>';
+  +(j.source==='rules'?'TwinEarth.ai rules':'TwinEarth.ai backend')+'</p>';
 }
 window.runStudio=async function(kind){
  try{

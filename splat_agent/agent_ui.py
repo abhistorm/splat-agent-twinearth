@@ -7,7 +7,7 @@ AGENT_SECTION = r"""
 <p>No tool boxes to learn. Write one plain request, like talking to a person.
 The system chooses its own internal models, creates a missing operation when
 needed, updates parameters itself, suggests corrections and shows proof.
-Numbers come from tools, never invented by the LLM.</p>
+Numbers come from TwinEarth.ai tools.</p>
 <style>
 #agentChat .aglog{display:grid;gap:.7rem;max-height:460px;overflow:auto;padding:.4rem}
 #agentChat .agmsg{border:1px solid var(--line);border-radius:12px;padding:.8rem 1rem;background:rgba(255,255,255,.025);white-space:pre-wrap}
@@ -27,17 +27,6 @@ Numbers come from tools, never invented by the LLM.</p>
 #agentChat .conf{color:var(--gold);font-weight:700}
 @media(max-width:640px){#agentChat .agrow{flex-direction:column}#agentChat .agmsg.me{margin-left:0}#agentChat .agmsg.ai{margin-right:0}}
 </style>
-<div class=purpose>
-<span><b>LLM route:</b></span>
-<label><input type=radio name=agllm value=pollinations checked> Pollinations AI (default)</label>
-<label><input type=radio name=agllm value=hybrid> Hybrid</label>
-<label><input type=radio name=agllm value=open> Open model</label>
-<label><input type=radio name=agllm value=commercial> Commercial API</label>
-<label><input type=radio name=agllm value=byo> Bring your own Pollinations key</label>
-</div>
-<p class=status id=agLlmStatus>Pollinations AI is the default LLM. Checking server key status…</p>
-<div id=agByo style="display:none"><input type=password id=agKey autocomplete=off placeholder="Your Pollinations API key (stays in this browser, sent only to Pollinations)" style="width:100%">
-<p class=status>Get a key at enter.pollinations.ai/keys. It is never sent to or stored by TwinEarth.ai.</p></div>
 <div class=aglog id=agLog aria-live=polite></div>
 <div class=agchips id=agChips></div>
 <div class=agrow>
@@ -96,14 +85,6 @@ out=document.getElementById('agOut'),chips=document.getElementById('agChips');
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function msg(text,who){var d=document.createElement('div');d.className='agmsg '+who;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
 function setChips(list){chips.innerHTML='';(list||[]).forEach(function(s){var b=document.createElement('button');b.type='button';b.textContent=s;b.onclick=function(){ask(s)};chips.appendChild(b)})}
-document.querySelectorAll('input[name=agllm]').forEach(function(r){r.onchange=function(){
- document.getElementById('agByo').style.display=(r.value==='byo'&&r.checked)?'block':'none'}});
-fetch('/agent/llm-status').then(function(r){return r.json()}).then(function(st){
- var el=document.getElementById('agLlmStatus');if(!el)return;
- el.textContent=st.server_key_configured
-  ?('Pollinations AI live on the TwinEarth.ai server · model '+st.model+' · numbers still come from TwinEarth.ai tools.')
-  :('Pollinations AI is selected, but the server key is not added yet. Add POLLINATIONS_API_KEY in Vercel, or choose Bring your own Pollinations key and paste your key. Until then TwinEarth.ai tools and rules answer.');
-}).catch(function(){});
 setChips(['Building height','Import image and make 3D model',
  'Build 3D from my description','Points to polygon to 3D and Excel sheet',
  'Rain, landslide and flood risk','Compare two rain scenarios',
@@ -246,26 +227,9 @@ function ask(text){
  text=(text||input.value||'').trim();if(!text)return;
  msg(text,'me');input.value='';
  var wait=msg('Understanding, planning and running my tools…','ai');
- var llm=(document.querySelector('input[name=agllm]:checked')||{}).value||'pollinations';
  fetch('/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({message:text,llm:llm,history:agHistory})})
+   body:JSON.stringify({message:text,history:agHistory})})
   .then(function(r){return r.json()})
-  .then(function(r){
-   var byoKey=(document.getElementById('agKey')||{}).value||'';
-   if(llm==='byo'&&byoKey.trim()&&r.intent==='general'){
-     return fetch('https://gen.pollinations.ai/v1/chat/completions',{method:'POST',
-       headers:{'Content-Type':'application/json','Authorization':'Bearer '+byoKey.trim()},
-       body:JSON.stringify({model:'openai/gpt-5.4-nano',temperature:.3,max_tokens:500,
-         messages:[{role:'system',content:'You are TwinEarth.ai, an agentic digital twin system. Answer briefly in simple English. Say which TwinEarth.ai tool you would run and the next step. Never invent numbers.'},
-                   {role:'user',content:text}]})})
-      .then(function(pr){return pr.json()})
-      .then(function(pj){var c=pj&&pj.choices&&pj.choices[0]&&pj.choices[0].message&&pj.choices[0].message.content;
-        if(c){r.answer=c;r.data=r.data||{};r.data.source='pollinations-byo';r.data.provider='Pollinations AI (your key)'}
-        return r})
-      .catch(function(){return r});
-   }
-   return r;
-  })
   .then(function(r){wait.textContent=r.answer||'Done.';showOut(r);setChips(r.suggestions);
    agHistory.push({intent:r.intent,data:r.data});agHistory=agHistory.slice(-8);
    agSession.push({q:text,a:r.answer,intent:r.intent,confidence:r.confidence})})

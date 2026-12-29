@@ -35,17 +35,19 @@ KNOWLEDGE_BASE = [
     {"tool": "Export Agent", "does": "PLY, GLB, GeoJSON, CSV/Excel, ZIP and report files", "where": "/home/agent/"},
 ]
 
+# Backend only: the provider is wired on the server (ai_agent.ask_ai) and
+# is never shown or selected in the UI. Kept for internal routing/tests.
 LLM_OPTIONS = [
-    {"id": "pollinations", "name": "Pollinations AI (default)",
-     "note": "Server secret key from POLLINATIONS_API_KEY, or your own Pollinations key in the browser. Tools still calculate every number."},
+    {"id": "backend", "name": "Backend LLM (server)",
+     "note": "Runs on the TwinEarth.ai server. Tools still calculate every number."},
     {"id": "open", "name": "Open model under TwinEarth.ai control",
      "note": "Privacy and ownership best. Needs GPU capacity."},
     {"id": "commercial", "name": "Commercial LLM API",
      "note": "Fastest high intelligence. Licence cost and data policy apply."},
     {"id": "hybrid", "name": "Hybrid (recommended)",
      "note": "Small local model for routing, stronger model only for hard reasoning."},
-    {"id": "byo", "name": "Bring your own model key",
-     "note": "Your Pollinations key stays in your browser and is sent only to Pollinations, never to TwinEarth.ai servers."},
+    {"id": "byo", "name": "Backend key (server environment)",
+     "note": "Configured by the owner on the server, never entered in the UI."},
 ]
 
 
@@ -445,21 +447,15 @@ def build3d_chat(text):
 
 
 def llm_info(text):
-    status = ai_agent.pollinations_status()
-    configured = ("The TwinEarth.ai server Pollinations key is configured."
-                  if status["server_key_configured"] else
-                  "The TwinEarth.ai server Pollinations key is not configured yet: "
-                  "add POLLINATIONS_API_KEY in Vercel, or paste your own "
-                  "Pollinations key in Bring your own key above and it will be "
-                  "used directly from your browser.")
     return _reply("llm_options",
-                  "Pollinations AI is now the default LLM route in the selector "
-                  "above the chat, model " + status["model"] + ". " + configured +
-                  " All numbers still come from TwinEarth.ai tools, never "
-                  "invented by the LLM.",
-                  _plan("Explained Pollinations AI route"),
-                  {"options": LLM_OPTIONS, "pollinations": status},
-                  actions=["show_llm"],
+                  "TwinEarth.ai intelligence runs on the server backend. "
+                  "You do not select a model or enter any key here: just "
+                  "write your goal and the system plans, runs its tools, "
+                  "checks and repairs. All numbers come from TwinEarth.ai "
+                  "tools, never invented.",
+                  _plan("Explained backend intelligence"),
+                  {"backend": "server", "ui_selection": False},
+                  actions=[],
                   suggestions=["Ask: what can you do"], confidence=95)
 
 
@@ -846,7 +842,7 @@ def _compound(text):
                   limits=[lim for r in results for lim in r.get("limits", [])])
 
 
-def chat(message: str, llm: str = "pollinations", history=None) -> dict:
+def chat(message: str, llm: str = "backend", history=None) -> dict:
     started = time.time()
     text = (message or "").strip()
     if not text:
