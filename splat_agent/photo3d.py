@@ -92,12 +92,12 @@ def _taper(depth):
     def ramp(n,margin):
         t=np.clip(np.minimum(np.arange(n),np.arange(n)[::-1])/max(margin,1),0,1)
         return t*t*(3-2*t)
-    win=np.outer(ramp(rows,rows*0.13),ramp(cols,cols*0.10))
+    win=np.outer(ramp(rows,rows*0.19),ramp(cols,cols*0.15))
     return depth*win
 
 
 def photo_to_3d(data: bytes, name: str = "photo",
-                grid: int = 300, depth_scale: float = 13.0) -> dict:
+                grid: int = 260, depth_scale: float = 13.0) -> dict:
     """Return PLY text + preview JPEG bytes + stats for one photo."""
     img = Image.open(io.BytesIO(data)).convert("RGB")
     aspect = img.height / img.width
@@ -141,40 +141,61 @@ def photo_to_3d(data: bytes, name: str = "photo",
 
 
 def _render_preview(colour: np.ndarray, depth: np.ndarray) -> bytes:
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    
+    """Fast solid-relief preview: shaded quads painted far to near with PIL.
+
+    Replaces the slow matplotlib 3D surface (which also drew hanging
+    curtains at depth jumps). Tapered borders sit on the base, hillshade
+    gives solid form, dark studio background fills the frame.
+    """
+    from PIL import ImageDraw, ImageFont
+
     rows, cols = depth.shape
-    step = max(1, cols // 120)
+    step = max(1, cols // 110)
     d = _taper(_clean_depth(depth[::step, ::step].copy()))
-    c = colour[::step, ::step].astype(np.float64) / 255.0
+    c = colour[::step, ::step].astype(np.float64)
     h, w = d.shape
     aspect = h / max(w, 1)
-    xx, yy = np.meshgrid(np.linspace(0, 100, w), np.linspace(0, 100 * aspect, h))
-    z = d * 15.0
-    # Manual hillshade so the relief reads as solid form, not flat colour.
+    z = d * 13.0
     gz_y, gz_x = np.gradient(z)
-    shade = np.clip(0.72 - gz_x * 0.55 + gz_y * 0.35, 0.38, 1.18)
-    face = np.clip(c * shade[:, :, None], 0, 1)
-    fig = plt.figure(figsize=(10, 6.2))
-    fig.patch.set_facecolor("#08111d")
-    ax = fig.add_axes([0, 0, 1, 1], projection="3d")
-    ax.set_facecolor("#08111d")
-    ax.plot_surface(xx, yy, z, facecolors=face, rstride=1, cstride=1,
-                    linewidth=0, antialiased=True, shade=False)
-    ax.set_title("3D model from your photo (relief preview)", color="#e8eef4",
-                 fontsize=15, fontweight="bold", pad=0, y=0.96)
-    ax.set_axis_off()
-    ax.set_xlim(0, 100); ax.set_ylim(0, 100 * aspect); ax.set_zlim(-1, 17)
+    shade = np.clip(0.78 - gz_x * 0.5 + gz_y * 0.32, 0.42, 1.16)
+    face = np.clip(c * shade[:, :, None], 0, 255)
+
+    W, H = 1200, 760
+    img = Image.new("RGB", (W, H), (8, 17, 29))
+    draw = ImageDraw.Draw(img)
+
+    def project(x, y, zz):
+        # x: 0..100 across, y: 0..100*aspect (0 = front/bottom of photo)
+        return (x + y * 0.42, -y * 0.30 - zz)
+
+    pts = np.zeros((h, w, 2))
+    for r in range(h):
+        y = (1.0 - r / max(h - 1, 1)) * 100 * aspect
+        for cc in range(w):
+            pts[r, cc] = project(cc / max(w - 1, 1) * 100, y, z[r, cc])
+    lo = pts.reshape(-1, 2).min(axis=0)
+    hi = pts.reshape(-1, 2).max(axis=0)
+    scale = min((W - 140) / max(hi[0] - lo[0], 1), (H - 190) / max(hi[1] - lo[1], 1))
+    ox = (W - (hi[0] - lo[0]) * scale) / 2 - lo[0] * scale
+    oy = 120 + (H - 190 - (hi[1] - lo[1]) * scale) / 2 - lo[1] * scale
+    screen = pts * scale + np.array([ox, oy])
+    # Far rows first (top of photo), then towards the viewer.
+    for r in range(h - 1):
+        for cc in range(w - 1):
+            quad = [tuple(screen[r, cc]), tuple(screen[r, cc + 1]),
+                    tuple(screen[r + 1, cc + 1]), tuple(screen[r + 1, cc])]
+            col = tuple(int(v) for v in face[r, cc])
+            draw.polygon(quad, fill=col)
     try:
-        ax.set_box_aspect((1, aspect, 0.20), zoom=1.22)
+        font = ImageFont.truetype(
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 34)
     except Exception:
-        pass
-    ax.view_init(elev=30, azim=-52)
+        font = ImageFont.load_default()
+    title = "3D model from your photo (relief preview)"
+    tw = draw.textlength(title, font=font)
+    draw.text(((W - tw) / 2, 34), title, fill=(232, 238, 244), font=font)
     buf = io.BytesIO()
-    fig.savefig(buf, format="jpg", dpi=130, facecolor=fig.get_facecolor())
-    plt.close(fig)
+    img.save(buf, format="JPEG", quality=88)
     return buf.getvalue()
 
 
