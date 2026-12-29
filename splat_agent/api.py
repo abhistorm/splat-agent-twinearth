@@ -348,12 +348,13 @@ def agent_ask(body: AskIn):
 class ChatIn(BaseModel):
     message: str
     llm: str = "hybrid"
+    history: list = []
 
 
 @app.post("/agent/chat")
 def agent_chat_endpoint(body: ChatIn):
     """Agentic Chat: understand, plan, run tools, verify, repair, explain."""
-    return agent_chat.chat(body.message, body.llm)
+    return agent_chat.chat(body.message, body.llm, body.history[-8:])
 
 
 @app.get("/agent/knowledge")

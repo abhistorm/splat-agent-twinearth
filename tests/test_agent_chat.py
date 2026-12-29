@@ -78,3 +78,44 @@ class TestAgentChat(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAgentAdvanced(unittest.TestCase):
+    def test_compare_drone_capture_earthwork_ndvi(self):
+        r = agent_chat.chat("Compare rain 100 mm vs 250 mm in Nepal")
+        self.assertEqual(r["intent"], "compare_scenarios")
+        self.assertGreater(r["data"]["delta_b_minus_a"]["flood_risk_pct"], 0)
+        r = agent_chat.chat("Drone plan for 5 hectares at 80 m")
+        self.assertEqual(r["intent"], "drone_plan")
+        self.assertGreater(r["data"]["total_images"], 50)
+        r = agent_chat.chat("Check capture quality: 180 photos, overlap 80%, daylight, GPS yes")
+        self.assertEqual(r["data"]["verdict"], "READY")
+        r = agent_chat.chat("Earthwork 1000 m2 depth 1.5 m")
+        self.assertEqual(r["data"]["bank_volume_m3"], 1500.0)
+        r = agent_chat.chat("NDVI 0.35 crop health")
+        self.assertEqual(r["data"]["health_class"], "STRESSED")
+
+    def test_compound_memory_verifier_trace(self):
+        r = agent_chat.chat(
+            "Height of 12 floors building and rain 180 mm in Nepal flood risk")
+        self.assertEqual(r["intent"], "compound")
+        self.assertEqual(len(r["data"]["parts"]), 2)
+        self.assertTrue(r["verifier"]["passed"])
+        self.assertIn("tool", r["trace"])
+        hist = [{"intent": "rain_landslide_flood",
+                 "data": agent_chat.chat("Rain 100 mm in Nepal")["data"]}]
+        self.assertEqual(agent_chat.chat("double karo", history=hist)
+                         ["data"]["rain_mm"], 200.0)
+        self.assertEqual(agent_chat.chat("ab 250 mm karo", history=hist)
+                         ["data"]["rain_mm"], 250.0)
+        hp = [{"intent": "parameter_update",
+               "data": agent_chat.chat("photo too dark")["data"]}]
+        self.assertEqual(agent_chat.chat("apply", history=hp)["intent"],
+                         "parameter_applied")
+        client = TestClient(app)
+        page = client.get("/home/agent/")
+        for marker in ("id=agMic", "id=agReport", "Advanced:"):
+            self.assertIn(marker, page.text)
+        r = client.post("/agent/chat", json={
+            "message": "double karo", "history": hist})
+        self.assertEqual(r.json()["data"]["rain_mm"], 200.0)

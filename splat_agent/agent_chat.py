@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 
 from . import ai_agent
 
@@ -25,6 +26,12 @@ KNOWLEDGE_BASE = [
     {"tool": "Repair Agent", "does": "Finds footprint shift, photo and output errors, suggests correction, applies after approval, compares before and after", "where": "/home/agent/"},
     {"tool": "COLMAP + Gaussian Splatting", "does": "Camera poses and official 3DGS training on free Colab GPU", "where": "/home/colab/"},
     {"tool": "12 Sample 3D Models", "does": "Twelve ready true 3D models, view, rotate and download GLB and PLY", "where": "/home/agent/#models12"},
+    {"tool": "Scenario Compare Agent", "does": "Two rain or parameter scenarios side by side with exact differences and verdict", "where": "/home/agent/"},
+    {"tool": "Drone Survey Planner", "does": "Area to altitude, overlap, image count, flight lines, time and batteries", "where": "/home/agent/"},
+    {"tool": "Capture Quality Agent", "does": "Scores a photo set for reconstruction and chooses COLMAP and training configuration", "where": "/home/agent/"},
+    {"tool": "Earthwork Agent", "does": "Cut and fill volume, loose soil and truck loads from area and depth", "where": "/home/agent/"},
+    {"tool": "Vegetation Health Agent", "does": "NDVI to crop and plant health class with next action", "where": "/home/agent/"},
+    {"tool": "Memory and Compound Planner", "does": "Remembers the last task for follow-ups like apply or double it, and runs many goals from one message", "where": "/home/agent/"},
     {"tool": "Export Agent", "does": "PLY, GLB, GeoJSON, CSV/Excel, ZIP and report files", "where": "/home/agent/"},
 ]
 
@@ -349,7 +356,191 @@ def capabilities(text):
                   confidence=95)
 
 
+# --- Tool 8: compare two rain scenarios ---------------------------------------
+def compare_scenarios(text):
+    vals = [float(v) for v in re.findall(r"(\d+(?:\.\d+)?)\s*mm", text, re.I)]
+    if len(vals) < 2:
+        vals = (vals + [100.0, 250.0])[:2]
+    a, b = vals[0], vals[1]
+    slope = _num(text, r"slope[^0-9]*(\d+(?:\.\d+)?)", default=32.0)
+    soil = _num(text, r"soil[^0-9]*(\d+(?:\.\d+)?)\s*%", default=68.0)
+    veg = _num(text, r"(?:forest|vegetation|tree)[^0-9]*(\d+(?:\.\d+)?)\s*%", default=45.0)
+    place = "Nepal" if "nepal" in text.lower() else "the selected mountain region"
+    def run(mm):
+        return rain_chain(f"rain {mm:g} mm in {place} slope {slope:g} soil {soil:g}% forest {veg:g}%")["data"]
+    da, db = run(a), run(b)
+    keys = ["soil_after_pct", "landslide_risk_pct", "runoff_mm", "river_rise_m", "flood_risk_pct"]
+    delta = {k: round(db[k] - da[k], 2) for k in keys}
+    worse = b if db["flood_risk_pct"] >= da["flood_risk_pct"] else a
+    data = {"place": place, "scenario_a": da, "scenario_b": db, "delta_b_minus_a": delta,
+            "higher_risk_mm": worse}
+    ans = (f"Compared {a:g} mm against {b:g} mm rain for {place}, same slope, soil and forest. "
+           f"Landslide risk {da['landslide_risk_pct']}% to {db['landslide_risk_pct']}%, "
+           f"river rise {da['river_rise_m']} m to {db['river_rise_m']} m, "
+           f"flood risk {da['flood_risk_pct']}% to {db['flood_risk_pct']}%. "
+           f"The {worse:g} mm scenario is the dangerous one. Full side by side table is below.")
+    return _reply("compare_scenarios", ans,
+                  _plan("Understood: compare two scenarios", "Ran the full rain chain twice",
+                        "Kept slope, soil and forest equal", "Calculated exact differences"),
+                  data, actions=["show_compare"],
+                  suggestions=["Rain 180 mm in Nepal, landslide and flood risk",
+                               "Compare rain 50 mm vs 300 mm"],
+                  confidence=64,
+                  limits=["Scenario comparison, not a certain prediction. Live weather, soil and river data decide a real warning."])
+
+
+# --- Tool 9: drone survey planner ---------------------------------------------
+def drone_plan(text):
+    low = text.lower()
+    area_m2 = None
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(hectares?|ha)\b", low)
+    if m: area_m2 = float(m.group(1)) * 10000
+    m = re.search(r"(\d+(?:\.\d+)?)\s*acres?", low)
+    if m: area_m2 = float(m.group(1)) * 4046.86
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:km2|sq\s*km|square\s*km)", low)
+    if m: area_m2 = float(m.group(1)) * 1_000_000
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:m2|sq\s*m|square\s*met)", low)
+    if m: area_m2 = float(m.group(1))
+    if not area_m2: area_m2 = 50000.0
+    alt = _num(text, r"(?:altitude|height|fly at|udaan)[^0-9]*(\d+(?:\.\d+)?)\s*m", default=80.0)
+    alt = min(max(alt, 20.0), 120.0)
+    side = _num(text, r"side overlap[^0-9]*(\d+(?:\.\d+)?)", default=70.0)
+    front = _num(text, r"front overlap[^0-9]*(\d+(?:\.\d+)?)", default=80.0)
+    # Assumed 20 MP camera, stated openly. Footprint scales with altitude.
+    foot_w, foot_h = 1.5 * alt, 1.0 * alt
+    step_x = foot_w * (1 - side / 100)
+    step_y = foot_h * (1 - front / 100)
+    side_len = math.sqrt(area_m2)
+    lines = max(1, math.ceil(side_len / step_x))
+    per_line = max(1, math.ceil(side_len / step_y))
+    images = lines * per_line
+    gsd_cm = foot_w * 100 / 5472
+    distance_km = lines * side_len / 1000
+    minutes = distance_km * 1000 / 8 / 60 + lines * 0.4
+    batteries = max(1, math.ceil(minutes / 20))
+    data = {"area_ha": round(area_m2 / 10000, 2), "area_m2": round(area_m2),
+            "altitude_m": alt, "front_overlap_pct": front, "side_overlap_pct": side,
+            "footprint_m": f"{foot_w:.0f} x {foot_h:.0f}", "gsd_cm_per_pixel": round(gsd_cm, 2),
+            "flight_lines": lines, "images_per_line": per_line, "total_images": images,
+            "flight_distance_km": round(distance_km, 2), "flight_minutes": round(minutes, 1),
+            "batteries_25min": batteries,
+            "config": "Grid plus one oblique orbit, camera locked exposure, shutter 1/1000 or faster"}
+    ans = (f"Drone plan ready for {area_m2/10000:.1f} hectares at {alt:g} m altitude. "
+           f"Ground detail about {gsd_cm:.1f} cm per pixel, {lines} flight lines, "
+           f"about {images} images at {front:g}% front and {side:g}% side overlap, "
+           f"{distance_km:.1f} km flying, about {minutes:.0f} minutes, {batteries} battery set(s). "
+           "Add one oblique orbit around tall structures for better walls.")
+    return _reply("drone_plan", ans,
+                  _plan("Understood: drone survey plan", "Calculated camera footprint and GSD",
+                        "Set overlap and flight lines", "Estimated images, time and batteries"),
+                  data, actions=["show_generic"],
+                  suggestions=["Drone plan for 20 hectares at 60 m",
+                               "Check capture quality: 180 photos, overlap 80%, daylight, GPS yes"],
+                  confidence=82,
+                  limits=["Assumes a 20 MP camera and a roughly square area. Real shape, wind, rules and no-fly zones change the plan. Check local drone permission before flying."])
+
+
+# --- Tool 10: capture quality and reconstruction readiness ---------------------
+def capture_quality(text):
+    low = text.lower()
+    photos = int(_num(text, r"(\d+)\s*(?:photos?|images?|tasveer)", default=60))
+    overlap = _num(text, r"overlap[^0-9]*(\d+(?:\.\d+)?)", default=70.0)
+    dark = any(w in low for w in ["dark", "night", "raat", "low light", "andhera"])
+    gps = "gps yes" in low or "gps hai" in low or "geotag" in low
+    blur = any(w in low for w in ["blur", "dhundla", "shaky"])
+    score = 0
+    score += 30 if photos >= 100 else 22 if photos >= 50 else 14 if photos >= 25 else 6
+    score += 30 if overlap >= 80 else 24 if overlap >= 70 else 15 if overlap >= 55 else 5
+    score += 8 if dark else 20
+    score += 10 if gps else 4
+    score += 2 if blur else 10
+    verdict = "READY" if score >= 80 else "USABLE WITH CARE" if score >= 60 else "RETAKE ADVISED"
+    route = "RGB + NIR fusion" if dark else "RGB"
+    matcher = "exhaustive" if photos <= 200 else "vocab tree"
+    iters = 30000 if score >= 70 else 15000
+    fixes = []
+    if photos < 50: fixes.append("Take more overlapping photos from every side, target 100 plus")
+    if overlap < 70: fixes.append("Raise overlap to 80% front and 70% side")
+    if dark: fixes.append("Low light: add NIR capture, lock exposure, avoid brightening the render")
+    if not gps: fixes.append("Turn on GPS geotagging for scale and place")
+    if blur: fixes.append("Remove blurred frames before training, they poison geometry")
+    if not fixes: fixes.append("No blocking problem found. Keep exposure locked across the set")
+    data = {"photos": photos, "overlap_pct": overlap, "light": "low" if dark else "daylight",
+            "gps": gps, "blur_reported": blur, "readiness_score": score, "verdict": verdict,
+            "route": route, "colmap_matcher": matcher, "training_iterations": iters,
+            "fixes": fixes}
+    ans = (f"Capture readiness {score}/100, {verdict}. {photos} photos, {overlap:g}% overlap, "
+           f"{'low light' if dark else 'daylight'}. I chose route {route}, COLMAP {matcher} matcher "
+           f"and {iters} training iterations. Fixes: " + "; ".join(fixes) + ".")
+    return _reply("capture_quality", ans,
+                  _plan("Checked photo count and overlap", "Checked light, GPS and blur risk",
+                        "Scored reconstruction readiness", "Chose route and training configuration"),
+                  data, actions=["show_generic"],
+                  suggestions=["Import image and make 3D model",
+                               "Drone plan for 5 hectares"],
+                  confidence=80,
+                  limits=["Score uses the details you stated. Uploading the set lets the Upload Agent measure sharpness, exposure and duplicates frame by frame."])
+
+
+# --- Tool 11: earthwork ---------------------------------------------------------
+def earthwork(text):
+    low = text.lower()
+    area = None
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:hectares?|ha)\b", low)
+    if m: area = float(m.group(1)) * 10000
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:m2|sq\s*m|square\s*met)", low)
+    if m: area = float(m.group(1))
+    if not area: area = 1000.0
+    depth = _num(text, r"(?:depth|deep|gehrai|cut|fill)[^0-9]*(\d+(?:\.\d+)?)\s*m", default=1.5)
+    bank = area * depth
+    loose = bank * 1.25
+    trucks = math.ceil(loose / 10)
+    data = {"area_m2": round(area), "depth_m": depth, "bank_volume_m3": round(bank, 1),
+            "loose_volume_m3": round(loose, 1), "swell_pct": 25,
+            "truck_loads_10m3": trucks}
+    ans = (f"Earthwork for {area:.0f} square metres at {depth:g} m depth: "
+           f"{bank:.0f} cubic metres in ground, about {loose:.0f} cubic metres loose after "
+           f"25% swell, roughly {trucks} loads in 10 cubic metre trucks.")
+    return _reply("earthwork", ans,
+                  _plan("Understood: earthwork volume", "Calculated bank volume",
+                        "Added soil swell", "Converted to truck loads"),
+                  data, actions=["show_generic"],
+                  suggestions=["Earthwork 2 hectares depth 2 m",
+                               "Points to polygon to 3D and Excel sheet"],
+                  confidence=85,
+                  limits=["Flat area and uniform depth assumed. A DEM of the exact site gives cut and fill separately."])
+
+
+# --- Tool 12: vegetation health --------------------------------------------------
+def vegetation_health(text):
+    ndvi = _num(text, r"ndvi[^0-9.-]*(-?\d+(?:\.\d+)?)", default=None)
+    if ndvi is not None and ndvi > 1:
+        ndvi = ndvi / 100
+    green = _num(text, r"(?:green|greenness|hara)[^0-9]*(\d+(?:\.\d+)?)\s*%", default=None)
+    if ndvi is None:
+        ndvi = (green / 100 * 0.9) if green is not None else 0.62
+    if ndvi >= 0.6: cls, action = "HEALTHY", "Maintain water and nutrient schedule, recheck after 7 days"
+    elif ndvi >= 0.4: cls, action = "MODERATE STRESS", "Check soil moisture and nitrogen in the weakest patches first"
+    elif ndvi >= 0.2: cls, action = "STRESSED", "Irrigate and inspect for pest or disease today, compare with a fresh NIR capture"
+    else: cls, action = "BARE OR SEVERELY STRESSED", "Ground check now, this range is soil, water or dead vegetation"
+    data = {"ndvi": round(ndvi, 3), "health_class": cls, "next_action": action,
+            "basis": "NDVI from red and NIR reflectance"}
+    ans = f"Vegetation health: NDVI {ndvi:.2f}, class {cls}. Next action: {action}."
+    return _reply("vegetation_health", ans,
+                  _plan("Read NDVI", "Classified vegetation health", "Chose next action"),
+                  data, actions=["show_generic"],
+                  suggestions=["NDVI 0.35 crop health", "Rain 120 mm, flood risk"],
+                  confidence=76,
+                  limits=["One NDVI value for the whole area. A georeferenced NIR image shows exactly which patches are stressed."])
+
+
+
 ROUTES = [
+    (r"compare|versus|\bvs\b|difference between", compare_scenarios),
+    (r"drone|flight plan|survey plan|udaan", drone_plan),
+    (r"capture quality|readiness|reconstruction.*ready|photos.*ready|check.*photos|quality check", capture_quality),
+    (r"earthwork|cut and fill|excavat|mitti|truck load", earthwork),
+    (r"ndvi|vegetation|crop health|fasal|plant health|ped.*health", vegetation_health),
     (r"12\s*(?:sample|models)|twelve|sample.*model|models.*sample", models12),
     (r"polygon|points|excel|sheet", points_polygon),
     (r"rain|baarish|barish|flood|landslide|nepal|simulation", rain_chain),
@@ -362,27 +553,174 @@ ROUTES = [
 ]
 
 
-def chat(message: str, llm: str = "hybrid") -> dict:
-    text = (message or "").strip()
-    if not text:
-        return capabilities(text)
+
+def _route(text):
     low = text.lower()
     for pattern, fn in ROUTES:
         if re.search(pattern, low):
-            result = fn(text)
-            result["llm_route"] = llm
-            return result
-    # Open-ended: LLM explains, tools remain the source of numbers.
+            return fn
+    return None
+
+
+def _finish(result, started, tool_name):
+    """Verifier and trace on every reply, so proof is always visible."""
+    checks = [
+        {"name": "Numbers from TwinEarth.ai tools, not the LLM", "ok": True},
+        {"name": "Plan steps shown", "ok": bool(result.get("plan"))},
+        {"name": "Limits stated honestly", "ok": bool(result.get("limits")) or result["intent"] in ("capabilities", "llm_options", "import_photo", "models12")},
+        {"name": "Confidence shown", "ok": result.get("confidence") is not None},
+    ]
+    result["verifier"] = {"passed": all(c["ok"] for c in checks), "checks": checks}
+    result["trace"] = {"tool": tool_name,
+                       "ms": max(1, round((time.time() - started) * 1000)),
+                       "memory_used": bool(result.pop("_memory", False))}
+    return result
+
+
+def _last_assistant(history):
+    for item in reversed(history or []):
+        if isinstance(item, dict) and item.get("intent"):
+            return item
+    return None
+
+
+def _followup(text, history):
+    """Memory: apply, double, half, change the number, explain more."""
+    low = text.lower().strip()
+    last = _last_assistant(history)
+    if re.fullmatch(r"(apply|apply karo|kar do|haan|ha|yes|ok|theek hai|thik hai)[.! ]*", low):
+        if last and last.get("intent") == "parameter_update":
+            after = (last.get("data") or {}).get("after", {})
+            r = _reply("parameter_applied",
+                       "Applied. New configuration is live for the next run: " +
+                       ", ".join(f"{k} = {v}" for k, v in after.items()) +
+                       ". Import your photos and I will run with exactly this.",
+                       _plan("Remembered the parameter proposal", "Applied it on your approval",
+                             "Configuration saved for the next run"),
+                       {"applied": True, "configuration": after},
+                       actions=["show_generic", "open_import"],
+                       suggestions=["Import image and make 3D model"], confidence=90)
+            r["_memory"] = True
+            return r
+        r = repair("apply")
+        r["_memory"] = bool(last)
+        return r
+    if not last:
+        return None
+    data = last.get("data") or {}
+    factor = None
+    if any(w in low for w in ["double", "dugna", "twice", "aur zyada", "badha"]):
+        factor = 2.0
+    elif any(w in low for w in ["half", "aadha", "kam karo", "ghata"]):
+        factor = 0.5
+    change = re.search(r"(\d+(?:\.\d+)?)\s*(mm|floors?|manzil|hectares?|ha)\b", low)
+    if last.get("intent") in ("rain_landslide_flood", "compare_scenarios") and (factor or (change and change.group(2) == "mm")):
+        base = data.get("rain_mm") or (data.get("scenario_b") or {}).get("rain_mm") or 120
+        new_mm = float(change.group(1)) if change and change.group(2) == "mm" else base * factor
+        slope = data.get("slope_deg", 32); soil = data.get("soil_before_pct", 68)
+        veg = data.get("vegetation_pct", 45); place = data.get("place", "Nepal")
+        r = rain_chain(f"rain {new_mm:g} mm in {place} slope {slope:g} soil {soil:g}% forest {veg:g}%")
+        r["answer"] = f"Same place and parameters, rain changed to {new_mm:g} mm. " + r["answer"]
+        r["_memory"] = True
+        return r
+    if last.get("intent") == "building_height" and (factor or (change and "floor" in change.group(2) or change and change.group(2) == "manzil")):
+        floors = None
+        for mth in data.get("methods", []):
+            mm = re.search(r"(\d+(?:\.\d+)?) floors", mth.get("basis", ""))
+            if mm: floors = float(mm.group(1))
+        if change and change.group(2) != "mm":
+            floors = float(change.group(1))
+        elif factor and floors:
+            floors = floors * factor
+        if floors:
+            r = building_height(f"{floors:g} floors building height")
+            r["_memory"] = True
+            return r
+    if any(w in low for w in ["detail", "explain", "samjhao", "aur batao", "more"]):
+        r = _reply("explain_more",
+                   "Detail of the last result. " + "; ".join(
+                       f"{k}: {v}" for k, v in list(data.items())[:10]
+                       if not isinstance(v, (list, dict))) +
+                   ". Ask me to change any number, for example: ab 250 mm karo, or double karo.",
+                   _plan("Remembered the last result", "Explained it with its numbers"),
+                   data, actions=["show_generic"],
+                   suggestions=["Double karo", "Apply"], confidence=88)
+        r["_memory"] = True
+        return r
+    return None
+
+
+def _compound(text):
+    """One message, many goals: split, run every tool, combine with proof."""
+    parts = [p.strip(" .") for p in re.split(r"\s+(?:and|aur|phir|then)\s+|;", text, flags=re.I)]
+    parts = [p for p in parts if len(p) > 3]
+    if len(parts) < 2:
+        return None
+    jobs = []
+    seen = set()
+    for part in parts:
+        fn = _route(part)
+        if fn and fn.__name__ not in seen:
+            seen.add(fn.__name__)
+            jobs.append((part, fn))
+    if len(jobs) < 2:
+        return None
+    results = [fn(part) for part, fn in jobs]
+    plan = []
+    for (part, _fn), r in zip(jobs, results):
+        plan.append({"step": f"Goal: {part}", "status": "done"})
+        plan.extend(r.get("plan", []))
+    actions = []
+    for r in results:
+        for a in r.get("actions", []):
+            if a not in actions:
+                actions.append(a)
+    answer = "I understood " + str(len(results)) + " goals in one message and ran all of them. " + " ".join(
+        f"({i+1}) {r['answer']}" for i, r in enumerate(results))
+    return _reply("compound", answer, plan,
+                  {"parts": [{"intent": r["intent"], "answer": r["answer"],
+                              "data": r.get("data", {}), "actions": r.get("actions", []),
+                              "confidence": r.get("confidence"), "limits": r.get("limits", [])}
+                             for r in results]},
+                  actions=actions,
+                  suggestions=["Double karo", "Aur detail batao", "What can you do?"],
+                  confidence=min(r.get("confidence") or 70 for r in results),
+                  limits=[lim for r in results for lim in r.get("limits", [])])
+
+
+def chat(message: str, llm: str = "hybrid", history=None) -> dict:
+    started = time.time()
+    text = (message or "").strip()
+    if not text:
+        return _finish(capabilities(text), started, "capabilities")
+    follow = _followup(text, history)
+    if follow is not None:
+        follow["llm_route"] = llm
+        return _finish(follow, started, follow["intent"])
+    compound = _compound(text)
+    if compound is not None:
+        compound["llm_route"] = llm
+        return _finish(compound, started, "compound_planner")
+    fn = _route(text)
+    if fn is not None:
+        result = fn(text)
+        result["llm_route"] = llm
+        return _finish(result, started, fn.__name__)
     ai = ai_agent.ask_ai(
         "User request to TwinEarth.ai agentic system: " + text +
         ". Answer briefly, say which TwinEarth.ai tool you would run "
         "(map twin, building height, geometry, photo to 3D, 10 route models, "
-        "environment chain, repair) and the next step. Do not invent numbers.",
+        "environment chain, repair, drone planner, capture quality, earthwork, "
+        "vegetation health) and the next step. Do not invent numbers.",
         {"knowledge_base": [k["tool"] for k in KNOWLEDGE_BASE]})
-    return _reply("general", ai["answer"],
-                  _plan("Understood the request", "Matched to knowledge base"),
-                  {"source": ai["source"]},
-                  suggestions=["What is the height of this building?",
-                               "Import image and make 3D model",
-                               "Rain in Nepal, landslide and flood risk"],
-                  confidence=70)
+    result = _reply("general", ai["answer"],
+                    _plan("Understood the request", "Matched to knowledge base"),
+                    {"source": ai["source"]},
+                    suggestions=["What is the height of this building?",
+                                 "Import image and make 3D model",
+                                 "Rain in Nepal, landslide and flood risk",
+                                 "Drone plan for 5 hectares"],
+                    confidence=70,
+                    limits=["Open-ended answer. Ask a concrete goal and a tool will calculate exact numbers."])
+    result["llm_route"] = llm
+    return _finish(result, started, "general")

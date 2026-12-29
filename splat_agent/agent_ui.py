@@ -3,6 +3,7 @@
 AGENT_SECTION = r"""
 <section class=card id=agentChat><span class=seclabel>Agentic AI · Chat Control Centre</span>
 <h2>Just Say It. TwinEarth.ai Understands, Plans, Runs, Checks and Repairs.</h2>
+<p><b>Advanced:</b> many goals in one message, memory for follow-ups like apply or double karo, scenario compare, drone planner, capture quality score, earthwork, vegetation health, voice input and a downloadable session report. Every answer carries a verifier and tool trace.</p>
 <p>No tool boxes to learn. Write one plain request, like talking to a person.
 The system chooses its own internal models, creates a missing operation when
 needed, updates parameters itself, suggests corrections and shows proof.
@@ -41,7 +42,9 @@ Numbers come from tools, never invented by the LLM.</p>
 <div class=agchips id=agChips></div>
 <div class=agrow>
 <input id=agInput placeholder="Write anything. Example: What is the height of this building?" aria-label="Ask TwinEarth.ai">
+<button type=button id=agMic title="Speak your request">🎙 Voice</button>
 <button type=button id=agSend>Send</button>
+<button type=button id=agReport>Download Report</button>
 </div>
 <div class=agout id=agOut></div>
 
@@ -81,7 +84,10 @@ setChips(['What is the height of this building?','Import image and make 3D model
  'Points (0,0) (40,0) (48,26) (30,44) (6,38) to polygon to 3D height 12 and Excel sheet',
  'Rain 180 mm in Nepal, slope 35, soil 70%, landslide and flood risk',
  'Light is too much, fix parameters','Output looks wrong, find and fix it',
- 'Show 12 sample 3D models','What can you do?']);
+ 'Show 12 sample 3D models','Compare rain 100 mm vs 250 mm in Nepal',
+ 'Drone plan for 5 hectares at 80 m','Check capture quality: 180 photos, overlap 80%, daylight, GPS yes',
+ 'Earthwork 1000 m2 depth 1.5 m','NDVI 0.35 crop health',
+ 'Height of 12 floors building and rain 180 mm in Nepal flood risk','What can you do?']);
 function table(obj){var h='<table>';for(var k in obj)h+='<tr><td>'+esc(k)+'</td><td>'+esc(typeof obj[k]==='object'?JSON.stringify(obj[k]):obj[k])+'</td></tr>';return h+'</table>'}
 function showOut(r){
  out.style.display='block';var h='';
@@ -122,6 +128,31 @@ function showOut(r){
  if(acts.indexOf('show_models12')>=0){
    setTimeout(function(){document.getElementById('models12').scrollIntoView({behavior:'smooth'})},80);
  }
+ if(acts.indexOf('show_compare')>=0){
+   var A=d.scenario_a,B=d.scenario_b;
+   h+='<h3>Scenario compare: '+A.rain_mm+' mm vs '+B.rain_mm+' mm</h3><table>'
+     +'<tr><td>Measure</td><td>'+A.rain_mm+' mm</td><td>'+B.rain_mm+' mm</td><td>Difference</td></tr>'
+     +[['Soil after %','soil_after_pct'],['Landslide risk %','landslide_risk_pct'],
+       ['Runoff mm','runoff_mm'],['River rise m','river_rise_m'],['Flood risk %','flood_risk_pct']]
+       .map(function(x){return '<tr><td>'+x[0]+'</td><td>'+A[x[1]]+'</td><td>'+B[x[1]]
+         +'</td><td>'+d.delta_b_minus_a[x[1]]+'</td></tr>'}).join('')+'</table>'
+     +'<p class=conf>Higher risk scenario: '+d.higher_risk_mm+' mm</p>';
+ }
+ if(r.intent==='compound'&&d.parts){
+   h+='<h3>All goals, one by one</h3>'+d.parts.map(function(pt,i){
+     return '<div class=agmsg ai><b>Goal '+(i+1)+' · '+esc(pt.intent)+'</b><br>'+esc(pt.answer)
+       +(pt.confidence?'<br><span class=conf>Confidence '+pt.confidence+'%</span>':'')+'</div>'}).join('');
+ }
+ if(acts.indexOf('show_generic')>=0){
+   var rows={};for(var kk in d){if(typeof d[kk]!=='object')rows[kk]=d[kk]}
+   h+='<h3>Result</h3>'+table(rows);
+   if(d.fixes)h+='<div class=agplan>'+d.fixes.map(function(f){return '<div><b>→</b> '+esc(f)+'</div>'}).join('')+'</div>';
+   if(d.readiness_score!=null)h+='<p>Readiness</p><div class=bar style="width:'+d.readiness_score+'%"></div>';
+ }
+ if(r.verifier)h+='<p class=status>Verifier: '+(r.verifier.passed?'all checks passed':'check the limits below')
+   +' · '+r.verifier.checks.map(function(c){return (c.ok?'✓ ':'✗ ')+esc(c.name)}).join(' · ')+'</p>';
+ if(r.trace)h+='<p class=status>Tool trace: '+esc(r.trace.tool)+' · '+r.trace.ms+' ms'
+   +(r.trace.memory_used?' · memory of last task used':'')+'</p>';
  if(r.limits&&r.limits.length)h+='<p class=status>'+r.limits.map(esc).join('<br>')+'</p>';
  out.innerHTML=h;
  if(acts.indexOf('show_polygon')>=0)drawPoly(d);
@@ -175,19 +206,49 @@ function drawSim(d){
  }
  requestAnimationFrame(frame);
 }
+var agHistory=[],agSession=[];
 function ask(text){
  text=(text||input.value||'').trim();if(!text)return;
  msg(text,'me');input.value='';
  var wait=msg('Understanding, planning and running my tools…','ai');
  var llm=(document.querySelector('input[name=agllm]:checked')||{}).value||'hybrid';
  fetch('/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({message:text,llm:llm})})
+   body:JSON.stringify({message:text,llm:llm,history:agHistory})})
   .then(function(r){return r.json()})
-  .then(function(r){wait.textContent=r.answer;showOut(r);setChips(r.suggestions)})
+  .then(function(r){wait.textContent=r.answer;showOut(r);setChips(r.suggestions);
+   agHistory.push({intent:r.intent,data:r.data});agHistory=agHistory.slice(-8);
+   agSession.push({q:text,a:r.answer,intent:r.intent,confidence:r.confidence})})
   .catch(function(e){wait.textContent='Something failed: '+e+'. Please try again.'});
 }
 document.getElementById('agSend').onclick=function(){ask()};
 input.addEventListener('keydown',function(e){if(e.key==='Enter')ask()});
+
+/* Voice input and session report */
+(function(){
+ var mic=document.getElementById('agMic');
+ var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){mic.disabled=true;mic.title='Voice input is not supported in this browser';mic.textContent='Voice N/A'}
+ else mic.onclick=function(){
+   var rec=new SR();rec.lang='hi-IN';rec.interimResults=false;
+   mic.textContent='Listening…';
+   rec.onresult=function(e){var t=e.results[0][0].transcript;input.value=t;mic.textContent='🎙 Voice';ask(t)};
+   rec.onerror=function(){mic.textContent='🎙 Voice'};
+   rec.onend=function(){if(mic.textContent==='Listening…')mic.textContent='🎙 Voice'};
+   rec.start();
+ };
+ document.getElementById('agReport').onclick=function(){
+   var rows=agSession.map(function(x,i){return '<h2>'+(i+1)+'. '+esc(x.q)+'</h2><p>'+esc(x.a)
+     +'</p><p>Intent: '+esc(x.intent)+' · Confidence: '+(x.confidence||'-')+'%</p>'}).join('')
+     ||'<p>No questions yet. Ask TwinEarth.ai something first.</p>';
+   var html='<!DOCTYPE html><html><head><meta charset=utf-8><title>TwinEarth.ai Session Report</title>'
+     +'<style>body{font-family:sans-serif;max-width:820px;margin:2rem auto;padding:0 1rem;line-height:1.55}</style></head><body>'
+     +'<h1>TwinEarth.ai Agentic Session Report</h1><p>Built by TwinEarth.ai. Numbers come from TwinEarth.ai tools. Estimates and scenario limits were shown with each answer.</p>'
+     +rows+'</body></html>';
+   var a=document.createElement('a');
+   a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));
+   a.download='twinearth-session-report.html';a.click();
+ };
+})();
 
 /* Import: drag, drop, choose -> real model endpoints */
 var drop=document.getElementById('agDrop'),files=document.getElementById('agFiles'),
