@@ -632,6 +632,15 @@ quality and cost, and build the 3D model you can orbit, measure and download.</p
 <section class=card id=start><span class=seclabel>Start Here</span>
 <h2>Three things you can do on this page</h2>
 <p>New here? Pick one path. Everything else on the page is detail for these three.</p>
+<div id=audienceCats style="margin:1rem 0"><h3>For Everyone — Choose Who You Are</h3>
+<p>Complex models, simple choices. Pick your category and start with the right feature. No technical knowledge needed for the first three.</p>
+<div class=grid>
+<div class=card><h3>Everyone</h3><p>One photo to a 3D model, or click a place on the map. Nothing to install.</p><p><a class=dl href="#aiModels">Try AI Models</a> <a class=dl href="#mapSection">Map Twin</a></p></div>
+<div class=card><h3>Students and Learners</h3><p>Learn depth, COLMAP, Gaussian Splatting and RGB + NIR with live demos and a 30-second video.</p><p><a class=dl href="#video30">Watch Video</a> <a class=dl href="#lowlight">Research</a></p></div>
+<div class=card><h3>Researchers</h3><p>Ten route models, NIR-first COLMAP, point-cloud metrics, honest limits and Colab pipeline.</p><p><a class=dl href="#allModels">10 Models</a> <a class=dl href="#colabGeneration">Colab</a></p></div>
+<div class=card><h3>Developers</h3><p>API, jobs, share links, 3D Tiles merge and diff, diagnostics and export formats.</p><p><a class=dl href="/docs">API Docs</a> <a class=dl href="#moreTools">Tools</a></p></div>
+<div class=card><h3>Business and Cities</h3><p>Map digital twins, terrain, buildings, orthomosaic, DEM and downloadable packages.</p><p><a class=dl href="#mapSection">Build a Twin</a> <a class=dl href="#examples">Examples</a></p></div>
+</div></div>
 <div class=paths>
 <div class="card path"><div class=num>01</div><h3>Map to 3D Twin</h3>
 <p>Click any place on Earth. The agent builds its satellite map, elevation
@@ -690,6 +699,28 @@ what it does, and whether it is live on this page today, runs in Colab, or
 needs a GPU server.</p>
 <div class=purpose><span><b>Live in your browser today:</b> Depth Anything V2 Small</span><span><b>Live on this server today:</b> 10 route models, multi-cue depth, map twin</span><span><b>GPU / Colab:</b> TRELLIS.2, COLMAP, Gaussian Splatting</span></div>
 
+<div id=modelCats style="margin:1rem 0"><h3>Complex Models, in Simple Categories</h3>
+<p>Filter by job. <b>Live</b> runs here, <b>Colab</b> runs on a free GPU notebook, <b>Planned</b> needs a paid GPU server and is never shown as live.</p>
+<div class=filters role=group aria-label="Filter model categories">
+<button type=button class=on data-mfilter=all>All Models</button>
+<button type=button data-mfilter=photo3d>Photo to 3D</button>
+<button type=button data-mfilter=depth>Depth AI</button>
+<button type=button data-mfilter=vision>Detection and Cutout</button>
+<button type=button data-mfilter=recon>Reconstruction</button>
+<button type=button data-mfilter=dark>Low-Light</button>
+<button type=button data-mfilter=planned>Planned GPU</button></div>
+<div class=grid id=modelCatGrid>
+<div class=card data-mcat="photo3d depth"><h3>Depth Anything V2 Small<span class="badge live">Live</span></h3><p>Easy: one photo becomes a depth map and 3D preview in your browser.</p></div>
+<div class=card data-mcat="photo3d"><h3>Multi-Cue Depth 3D<span class="badge live">Live</span></h3><p>Easy: server builds an instant 3D splat model from one photo.</p></div>
+<div class=card data-mcat="vision"><h3>BiRefNet<span class="badge live">Live</span></h3><p>Easy: removes the background and gives a transparent cutout.</p></div>
+<div class=card data-mcat="vision"><h3>Grounding DINO<span class="badge live">Live</span></h3><p>Medium: type words like plant or building and it finds the object.</p></div>
+<div class=card data-mcat="dark"><h3>10 Route Models + Ensemble<span class="badge live">Live</span></h3><p>Research: Logistic, Random Forest, MLP, KMeans and 6 more decide RGB, NIR or RGB+NIR.</p></div>
+<div class=card data-mcat="dark recon"><h3>NIRGB-GS + SuperPoint + LightGlue<span class="badge colab">Colab</span></h3><p>Advanced: dark-scene matching and NIR-first camera poses.</p></div>
+<div class=card data-mcat="recon"><h3>COLMAP + Gaussian Splatting (3DGS)<span class="badge colab">Colab</span></h3><p>Advanced: many overlapping photos become a real measured 3D scene.</p></div>
+<div class=card data-mcat="photo3d planned"><h3>TRELLIS.2<span class="badge planned">Planned</span></h3><p>Advanced: one photo to a full textured object. Needs a 24 GB GPU server.</p></div>
+<div class=card data-mcat="photo3d planned"><h3>TripoSR<span class="badge planned">Planned</span></h3><p>Fast one-photo object model. Needs about 6 GB GPU.</p></div>
+<div class=card data-mcat="vision planned"><h3>SAM 2<span class="badge planned">Planned</span></h3><p>Precise object segmentation. Needs GPU or a heavy browser download.</p></div>
+</div></div>
 <div class=card id=aiStudio style="margin:1rem 0;border:2px solid var(--acc)">
 <h3>AI Studio — Run Every Model Here</h3>
 <p>Choose one photo, then press Run on any model below. Live models run
@@ -2113,6 +2144,11 @@ window.runStudioAll=async function(){
    document.querySelectorAll('[data-filter]').forEach(x=>x.classList.remove('on'));b.classList.add('on');
    const f=b.dataset.filter;
    document.querySelectorAll('#featureGrid [data-cat]').forEach(c=>c.style.display=(f==='all'||c.dataset.cat===f)?'':'none');});
+ // Model category filter
+ document.querySelectorAll('[data-mfilter]').forEach(b=>b.onclick=()=>{
+   document.querySelectorAll('[data-mfilter]').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+   const f=b.dataset.mfilter;
+   document.querySelectorAll('#modelCatGrid [data-mcat]').forEach(c=>c.style.display=(f==='all'||c.dataset.mcat.split(' ').includes(f))?'':'none');});
  // Model recommender (honest availability)
  const rec={one:{preview:'Depth Anything V2 Small, live in your browser below. Fast AI depth and 3D preview, photo stays on your device.',
    real:'One photo cannot measure a real scene. Use Depth Anything V2 for preview, then capture overlapping photos for COLMAP reconstruction.',
