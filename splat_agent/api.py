@@ -2368,6 +2368,17 @@ NAV = [("home", "Home", "/home/"), ("agent", "Agentic AI Chat", "/home/agent/"),
        ("features", "All Features", "/home/features/")]
 
 
+def _insert_before_body(html: str, script: str) -> str:
+    # Insert before the LAST </body>: inline JS strings also contain
+    # "</body></html>" (session report), and replacing the first match
+    # spliced the script into that string, leaking the rest of the
+    # agent JS as visible page text (home code leak, 29 Dec 2026).
+    head, sep, tail = html.rpartition("</body>")
+    if not sep:
+        return html + script
+    return head + script + sep + tail
+
+
 def render_page(slug: str) -> str:
     title, show, focus, hero = PAGES[slug]
     html = DASHBOARD
@@ -2410,7 +2421,7 @@ def render_page(slug: str) -> str:
                   "location.replace(r[h]);"
                   "else if(r[h]&&h!=='start')location.replace(r[h]);})();"
                   "</script>")
-        html = html.replace("</body>", script + "</body>", 1)
+        html = _insert_before_body(html, script)
     if focus:
         script = ("<script>addEventListener('load',function(){"
                   f"var e=document.getElementById('{focus}');"
@@ -2419,7 +2430,7 @@ def render_page(slug: str) -> str:
                   "e.style.outlineOffset='6px';"
                   "setTimeout(function(){e.style.outline=''},2600);}});"
                   "</script>")
-        html = html.replace("</body>", script + "</body>", 1)
+        html = _insert_before_body(html, script)
     return html
 
 

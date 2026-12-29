@@ -79,5 +79,46 @@ class TestHomePages(unittest.TestCase):
         self.assertIn("main>#aiModels,main>#lowlight", r.text)
 
 
+    def test_no_script_code_leaks_as_visible_text(self):
+        # Regression 29 Dec 2026: render_page inserted its script at the
+        # FIRST "</body>", which sits inside the agent JS session-report
+        # string, so the rest of that JS rendered as visible page text
+        # on home and every focus page. Visible text = text outside
+        # <script>/<style>; it must contain no code markers, any page.
+        from html.parser import HTMLParser
+
+        class Visible(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.skip = 0
+                self.parts = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag in ("script", "style"):
+                    self.skip += 1
+
+            def handle_endtag(self, tag):
+                if tag in ("script", "style") and self.skip:
+                    self.skip -= 1
+
+            def handle_data(self, data):
+                if not self.skip:
+                    self.parts.append(data)
+
+        markers = ("document.getElementById", "document.createElement",
+                   "var drop=", "runImport", "addEventListener",
+                   "URL.createObjectURL", "function(")
+        for slug in PAGES:
+            r = self.client.get(f"/home/{slug}/")
+            self.assertEqual(r.status_code, 200, slug)
+            parser = Visible()
+            parser.feed(r.text)
+            visible = " ".join(parser.parts)
+            for marker in markers:
+                self.assertNotIn(marker, visible, f"{slug}: {marker}")
+            # Page scripts sit at the real end of body, not mid-JS.
+            self.assertTrue(r.text.rstrip().endswith("</html>"), slug)
+
+
 if __name__ == "__main__":
     unittest.main()

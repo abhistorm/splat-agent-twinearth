@@ -256,9 +256,9 @@ input.addEventListener('keydown',function(e){if(e.key==='Enter')ask()});
      +'</p><p>Intent: '+esc(x.intent)+' · Confidence: '+(x.confidence||'-')+'%</p>'}).join('')
      ||'<p>No questions yet. Ask TwinEarth.ai something first.</p>';
    var html='<!DOCTYPE html><html><head><meta charset=utf-8><title>TwinEarth.ai Session Report</title>'
-     +'<style>body{font-family:sans-serif;max-width:820px;margin:2rem auto;padding:0 1rem;line-height:1.55}</style></head><body>'
+     +'<style>body{font-family:sans-serif;max-width:820px;margin:2rem auto;padding:0 1rem;line-height:1.55}</style><\/head><body>'
      +'<h1>TwinEarth.ai Agentic Session Report</h1><p>Built by TwinEarth.ai. Numbers come from TwinEarth.ai tools. Estimates and scenario limits were shown with each answer.</p>'
-     +rows+'</body></html>';
+     +rows+'<\/body><\/html>';
    var a=document.createElement('a');
    a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));
    a.download='twinearth-session-report.html';a.click();
