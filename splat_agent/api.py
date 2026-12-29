@@ -717,9 +717,9 @@ needs a GPU server.</p>
 <div class=card data-mcat="dark"><h3>10 Route Models + Ensemble<span class="badge live">Live</span></h3><p>Research: Logistic, Random Forest, MLP, KMeans and 6 more decide RGB, NIR or RGB+NIR.</p></div>
 <div class=card data-mcat="dark recon"><h3>NIRGB-GS + SuperPoint + LightGlue<span class="badge colab">Colab</span></h3><p>Advanced: dark-scene matching and NIR-first camera poses.</p></div>
 <div class=card data-mcat="recon"><h3>COLMAP + Gaussian Splatting (3DGS)<span class="badge colab">Colab</span></h3><p>Advanced: many overlapping photos become a real measured 3D scene.</p></div>
-<div class=card data-mcat="photo3d planned"><h3>TRELLIS.2<span class="badge planned">Planned</span></h3><p>Advanced: one photo to a full textured object. Needs a 24 GB GPU server.</p></div>
-<div class=card data-mcat="photo3d planned"><h3>TripoSR<span class="badge planned">Planned</span></h3><p>Fast one-photo object model. Needs about 6 GB GPU.</p></div>
-<div class=card data-mcat="vision planned"><h3>SAM 2<span class="badge planned">Planned</span></h3><p>Precise object segmentation. Needs GPU or a heavy browser download.</p></div>
+<div class=card data-mcat="photo3d"><h3>TRELLIS.2<span class="badge colab">Colab GPU</span></h3><p>Advanced: one photo to a full textured object. Needs 24 GB GPU, so Colab Pro L4/A100. Free T4 par TripoSR chalao.</p><a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/twinearth_gpu_models_colab.ipynb">Open Free GPU Notebook</a></div>
+<div class=card data-mcat="photo3d"><h3>TripoSR<span class="badge colab">Colab GPU</span></h3><p>Fast one-photo 3D model (GLB). Free Colab T4 GPU par chalta hai.</p><a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/twinearth_gpu_models_colab.ipynb">Run on Free Colab GPU</a></div>
+<div class=card data-mcat="vision"><h3>SAM 2<span class="badge colab">Colab GPU</span></h3><p>Precise object cutout. Free Colab T4 GPU par chalta hai.</p><a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/twinearth_gpu_models_colab.ipynb">Run on Free Colab GPU</a></div>
 </div></div>
 <div class=card id=aiStudio style="margin:1rem 0;border:2px solid var(--acc)">
 <h3>AI Studio — Run Every Model Here</h3>
@@ -764,10 +764,11 @@ is faked.</p>
 fallback and NIRGB-GS NIR-first route included.</p>
 <a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/advanced_lowlight_colab.ipynb">Open Working Colab Pipeline</a>
 <a class=dl href="#lowlightDemo">Build Multi-View ZIP</a></div>
-<div class=card><h4>TRELLIS.2 / TripoSR / SAM 2 <span class="badge planned">Planned</span></h4>
-<p>Need a GPU worker account (TRELLIS.2: 24 GB VRAM). Until then, Depth
-Anything V2 + background removal above are the working one-photo route.</p>
-<button type=button onclick="runStudio('planned')">Why Planned?</button>
+<div class=card><h4>TRELLIS.2 / TripoSR / SAM 2 <span class="badge colab">Colab GPU</span></h4>
+<p>Free Google Colab GPU notebook: SAM 2 cutout, TripoSR one-photo 3D GLB and
+COLMAP run on the free T4. TRELLIS.2 needs 24 GB, so Colab Pro L4/A100.</p>
+<a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/twinearth_gpu_models_colab.ipynb">Open Free GPU Notebook</a>
+<button type=button onclick="runStudio('planned')">GPU Details</button>
 <div id=studioOut-planned><p class=empty>Not run yet.</p></div></div>
 </div>
 <h4 style="margin:1rem 0 .4rem">Live 3D Studio Viewer — your model loads here</h4>
@@ -778,14 +779,14 @@ loading="lazy" allowfullscreen></iframe>
 </div>
 <div class=tablewrap><table>
 <tr><th>Model</th><th>What it does</th><th>Status</th><th>Where it runs</th></tr>
-<tr><td><b>TRELLIS.2</b> (4B)</td><td>One photo to a full textured PBR 3D object (GLB) you can turn fully around. MIT licence.</td><td>Planned, GPU worker<span class="badge planned">Planned</span></td><td>GPU server, NVIDIA 24 GB VRAM, Linux</td></tr>
-<tr><td><b>TripoSR</b></td><td>Fast fallback: one photo to a 3D mesh in seconds. MIT licence.</td><td>Planned fallback<span class="badge planned">Planned</span></td><td>GPU server, about 6 GB VRAM</td></tr>
+<tr><td><b>TRELLIS.2</b> (4B)</td><td>One photo to a full textured PBR 3D object (GLB) you can turn fully around. MIT licence.</td><td>Colab GPU notebook, 24 GB VRAM chahiye<span class="badge colab">Colab GPU</span></td><td><a href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/twinearth_gpu_models_colab.ipynb">Free GPU notebook</a>, Colab Pro L4/A100</td></tr>
+<tr><td><b>TripoSR</b></td><td>Fast fallback: one photo to a 3D mesh in seconds. MIT licence.</td><td>Working on free Colab T4<span class="badge colab">Colab GPU</span></td><td><a href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/twinearth_gpu_models_colab.ipynb">Free GPU notebook</a></td></tr>
 <tr><td><b>Depth Anything V2 Small</b></td><td>AI depth from one photo: real learned depth map, far better than a brightness formula. Apache-2.0.</td><td><b>Working below, try it now</b><span class="badge live">Live</span></td><td>Your browser, WebGPU or WASM, photo never leaves your device</td></tr>
 <tr><td><b>COLMAP</b></td><td>Camera poses and sparse point cloud from many overlapping photos (Structure-from-Motion), then dense MVS.</td><td>Working via Colab pipeline<span class="badge colab">Colab</span></td><td>Colab GPU today, server GPU next</td></tr>
 <tr><td><b>Gaussian Splatting (3DGS)</b></td><td>Photoreal 3D scene trained from COLMAP poses and photos. Official training code.</td><td>Working via Colab pipeline<span class="badge colab">Colab</span></td><td>Colab GPU today, server GPU next</td></tr>
 <tr><td><b>SuperPoint + LightGlue</b></td><td>Deep feature matching that survives dark and low-texture photos where SIFT fails. Feeds COLMAP.</td><td>In Colab pipeline as fallback<span class="badge colab">Colab</span></td><td>Colab / GPU</td></tr>
 <tr><td><b>NIRGB-GS</b></td><td>Low-light formulation: NIR guides geometry, RGB gives colour, NIR-first COLMAP poses.</td><td>Research method on this page<span class="badge colab">Colab</span></td><td>Colab pipeline</td></tr>
-<tr><td><b>SAM 2</b></td><td>Segmentation: clean object cutout with sharp edges before 3D generation.</td><td>Planned, Phase 1<span class="badge planned">Planned</span></td><td>Browser or server</td></tr>
+<tr><td><b>SAM 2</b></td><td>Segmentation: clean object cutout with sharp edges before 3D generation.</td><td>Working on free Colab T4<span class="badge colab">Colab GPU</span></td><td><a href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/twinearth_gpu_models_colab.ipynb">Free GPU notebook</a></td></tr>
 <tr><td><b>Grounding DINO</b></td><td>Finds an object in a photo from a text prompt, for example "the plant".</td><td><b>Working in AI Studio above</b><span class="badge live">Live</span></td><td>Your browser</td></tr>
 <tr><td><b>BiRefNet</b></td><td>Background removal so TRELLIS.2 gets a clean single object.</td><td><b>Working in AI Studio above</b><span class="badge live">Live</span></td><td>Your browser</td></tr>
 <tr><td><b>10 TwinEarth.ai route models</b></td><td>Logistic Regression, Ridge, Gaussian Naive Bayes, kNN, Decision Tree, Random Forest, Gradient Boosting, MLP, RBF Kernel Ridge, KMeans, plus stacking and soft-vote ensemble. Decide RGB, NIR or RGB+NIR capture route.</td><td><b>Live on this page</b><span class="badge live">Live</span></td><td>This server and your browser</td></tr>
@@ -1234,7 +1235,8 @@ optional SuperPoint + LightGlue matching → official 3DGS training → point-cl
 model package export.</p>
 <p><a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/advanced_lowlight_colab.ipynb">Open Colab Notebook</a>
 <a class=dl href="/results/lowlight/advanced_lowlight_colab.ipynb" download>Download Notebook</a>
-<a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/run_official_3dgs_colab.ipynb">Verified 3DGS Notebook</a></p>
+<a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/run_official_3dgs_colab.ipynb">Verified 3DGS Notebook</a>
+<a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/twinearth_gpu_models_colab.ipynb">TRELLIS.2 / TripoSR / SAM 2 / COLMAP Free GPU Notebook</a></p>
 <details open><summary>Ask the LLM Orchestrator</summary>
 <p class=note>Explains the route decision and plans the next capture. It cannot invent numbers; source is shown with every answer.</p>
 <input id=llQ placeholder="Why would NIR fail under LED?" size=44>
@@ -2114,7 +2116,7 @@ async function runLlm(){
 }
 window.runStudio=async function(kind){
  try{
-  if(kind==='planned'){out('planned').innerHTML='<p>TRELLIS.2 needs a 24 GB GPU worker, TripoSR about 6 GB, SAM 2 a GPU or heavy browser download. No GPU billing account is connected yet, so these are labelled Planned, never faked as live. Working today: Depth Anything V2, multi-cue 3D, background removal, Grounding DINO, 10 route models, and COLMAP + Gaussian Splatting in Colab.</p>';return;}
+  if(kind==='planned'){out('planned').innerHTML='<p>Free GPU route: open the TwinEarth.ai Colab notebook (button above), Runtime me T4 GPU choose karo. SAM 2, TripoSR aur COLMAP free T4 par chalte hain. TRELLIS.2 ko 24 GB VRAM chahiye, wo Colab Pro L4/A100 par chalega, free T4 par nahi. Website par seedha isliye nahi, kyunki website ke paas apna GPU server nahi hai.</p>';return;}
   if(kind==='llm'){await runLlm();return;}
   var f=await photo();
   if(kind==='depth')await runDepth(f);
