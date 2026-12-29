@@ -561,10 +561,35 @@ button,input,select,textarea,.dl{min-height:44px}button,input,select,textarea{ma
 footer{max-width:1180px;margin:auto;padding:1.4rem clamp(.75rem,3vw,1.25rem) 2.6rem;color:var(--mut);font-size:.86rem;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:.6rem 1.4rem}
 @media(max-width:820px){.hero{grid-template-columns:1fr}.topbar nav{margin-left:0}}
 @media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}.path:hover,.cta a:hover{transform:none}}
+.roadmap{background:radial-gradient(700px 320px at 12% -10%,rgba(45,212,191,.16),transparent 60%),radial-gradient(700px 340px at 92% 0,rgba(56,189,248,.14),transparent 60%),linear-gradient(180deg,#101c26,#0c141d);border-color:#2a4a55}
+.roadmap h2{font-size:clamp(1.45rem,3.4vw,2.05rem);line-height:1.18;max-width:820px}
+.roadmap .lead{color:#c3d2de;max-width:860px;font-size:1rem}
+.tag{display:inline-block;font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:.28rem .6rem;border-radius:999px;border:1px solid #23544b;color:#8ff2df;background:rgba(45,212,191,.08);margin-bottom:.6rem}
+.tag.blue{border-color:#27536b;color:#a5ddff;background:rgba(56,189,248,.08)}
+.tag.gold{border-color:#5c4a22;color:#f2d492;background:rgba(212,169,78,.08)}
+.route{position:relative;overflow:hidden}
+.route:before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.route .verdict{border-top:1px solid var(--line);padding-top:.65rem;margin-top:.75rem;font-size:.88rem;color:#cfe3ef}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px;margin-top:1rem}
+.tablewrap table{min-width:680px}
+.tablewrap td,.tablewrap th{padding:.8rem .85rem;vertical-align:top}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.65rem;margin:1rem 0}
+.flow div{border:1px solid var(--line);border-radius:12px;padding:.85rem;background:rgba(255,255,255,.025);position:relative}
+.flow b{display:block;color:#fff;font-size:.94rem}
+.flow span{color:var(--mut);font-size:.83rem}
+.flow .step{color:var(--acc);font-weight:800;font-size:.75rem;letter-spacing:.12em}
+.phase{border-top:3px solid var(--acc)}
+.phase:nth-child(2){border-top-color:var(--acc2)}
+.phase:nth-child(3){border-top-color:var(--gold)}
+.phase ul,.honest ul{margin:.55rem 0 0;padding-left:1.15rem;color:var(--mut);font-size:.92rem}
+.phase li,.honest li{margin:.38rem 0}
+.honest{border:1px solid #5c4a22;background:rgba(212,169,78,.06);border-radius:12px;padding:1rem 1.1rem;margin-top:1rem}
+.honest h3{color:#f2d492}
+@media(max-width:640px){.tablewrap table{min-width:620px}.roadmap .cta a{width:100%;justify-content:center}}
 </style></head><body>
 <div class=topbar><div class=topbar-in>
 <a class=brand href="#">TwinEarth<span>.ai</span></a>
-<nav><a href="#start">Start Here</a><a href="#allFeatures">All Features</a><a href="#mapSection">Map Twin</a><a href="#lowlight">Low-Light Research</a><a href="#lowlightDemo">Try Analysis</a><a href="/web/viewer.html">3D Viewer</a><a href="#colabGeneration">Colab</a></nav>
+<nav><a href="#start">Start Here</a><a href="#allFeatures">All Features</a><a href="#mapSection">Map Twin</a><a href="#lowlight">Low-Light Research</a><a href="#lowlightDemo">Try Analysis</a><a href="#engineRoadmap">3D Engine Plan</a><a href="/web/viewer.html">3D Viewer</a><a href="#colabGeneration">Colab</a></nav>
 </div></div>
 <header><div class=hero><div>
 <div class=eyebrow>TwinEarth.ai Research Platform</div>
@@ -619,11 +644,96 @@ Click any card to jump straight to it.</p>
 <div class=card><h3>COLMAP / 3DGS Colab Pipeline</h3><p>NIR-first COLMAP poses, SuperPoint + LightGlue fallback, dense MVS, official Gaussian Splatting training, point-cloud metrics only.</p><a class=dl href="#colabGeneration">Open Colab Section</a></div>
 <div class=card><h3>Agents and Tools</h3><p>Research Assistant, Create Reconstruction Job, Pipeline Diagnostics, QA quality gate with PSNR SSIM LPIPS thresholds, flight plan, share links, 3D Tiles merge and diff, API.</p><a class=dl href="#moreTools">Open All Tools</a> <a class=dl href="/docs">API Docs</a></div>
 <div class=card><h3>30-Second Video</h3><p>TwinEarth.ai in 30 seconds: map twin, orthomosaic, live viewer, one-photo model and low-light ten models.</p><a class=dl href="#video30">Watch Video</a></div>
+<div class=card><h3>Cinematic 3D Engine Plan</h3><p>How TwinEarth.ai reaches game-engine quality on the web: AI and deep-learning models, GPU pipeline, viewer technology and the three-phase roadmap.</p><a class=dl href="#engineRoadmap">Read the Plan</a></div>
 </div>
 <div id=video30 style="margin-top:1.2rem"><h3>TwinEarth.ai — 30-Second Video</h3>
 <video controls preload="metadata" poster="/results/realworld/preview_3d_real.jpg" style="width:100%;max-width:960px;border-radius:14px;border:1px solid var(--line);background:#000">
 <source src="/results/twinearth_demo.mp4" type="video/mp4"></video>
 <p><a class=dl href="/results/twinearth_demo.mp4" download>Download 30-Second Video</a></p></div>
+</section>
+<section class="card roadmap" id=engineRoadmap><span class=seclabel>Research Plan · Cinematic 3D</span>
+<h2>Unreal-Quality 3D on the Web: The TwinEarth.ai Model Plan</h2>
+<p class=lead>Game-engine quality does not come from a plugin inside a website.
+It comes from three things working together: a strong AI model that builds
+the 3D scene, a fast compressed file, and a cinematic browser viewer with
+real lighting. This is the complete TwinEarth.ai plan, in plain words.</p>
+<div class=purpose><span><b>Goal:</b> photoreal, smooth, cinematic 3D in the browser</span><span><b>Reality:</b> heavy AI runs on a GPU server, the phone only views</span><span><b>Route:</b> viewer first, GPU models next, engine export last</span></div>
+
+<h3>Three routes, one clear choice</h3>
+<div class=grid>
+<div class="card route"><span class=tag>Chosen route</span><h3>1 · Cinematic Quality in the Browser</h3>
+<p>WebGPU and WebGL2 rendering with Gaussian Splatting, PBR materials,
+HDR environment lighting, ACES tone mapping, shadows and bloom. This is
+how a website looks like a game engine without installing anything.</p>
+<div class=verdict><b>TwinEarth.ai decision:</b> this is the main product route. Fast on phone and laptop, no download.</div></div>
+<div class="card route"><span class="tag blue">Only on demand</span><h3>2 · A Real Game Engine in the Cloud</h3>
+<p>The engine runs on a cloud GPU and the browser watches a live video
+stream of it. Quality is fully engine-grade, but every viewer needs a
+GPU session, so cost and delay grow with every user.</p>
+<div class=verdict><b>TwinEarth.ai decision:</b> only when a client specifically asks for it and covers the GPU cost.</div></div>
+<div class="card route"><span class="tag gold">Export route</span><h3>3 · Our Model Inside a Game Engine</h3>
+<p>A plugin is for opening a finished model inside engine software.
+TwinEarth.ai exports PLY, SPZ, SOG and glTF files, so the same model
+opens in engine projects through ready-made importers.</p>
+<div class=verdict><b>TwinEarth.ai decision:</b> we build the model and export it cleanly. No plugin needs to be built by us.</div></div>
+</div>
+
+<h3 style="margin-top:1.4rem">Which AI, ML and deep-learning model does which job</h3>
+<div class=tablewrap><table>
+<tr><th>Job</th><th>Model family</th><th>What it gives</th><th>Where it runs</th></tr>
+<tr><td>One photo to a full 3D object</td><td>Generative image-to-3D deep model, with a fast fallback model</td><td>Textured PBR mesh (GLB) that can be turned fully around</td><td>GPU server, about 24 GB memory for the best quality</td></tr>
+<tr><td>Depth from one photo</td><td>AI depth-estimation model, small commercial-safe version</td><td>Real measured-style depth map, far better than a formula</td><td>Browser or server</td></tr>
+<tr><td>Many photos to a real reconstruction</td><td>Deep feature matching, then COLMAP camera poses, then Gaussian Splatting training</td><td>True measured 3D scene with point-cloud quality metrics</td><td>GPU server or Colab</td></tr>
+<tr><td>Photo preparation in 2D</td><td>Segmentation model, text-guided object finder, background removal</td><td>Clean object cutout with sharp edges before 3D generation</td><td>Browser or server</td></tr>
+<tr><td>Dark and low-light scenes</td><td>NIR-first deep matching plus the ten TwinEarth.ai route models</td><td>Best capture route decision and geometry that survives darkness</td><td>Website today, GPU for full training</td></tr>
+<tr><td>Map and city scale twins</td><td>3D Tiles streaming with level-of-detail splats</td><td>Only the visible part of a city loads, so it stays smooth</td><td>Browser viewer</td></tr>
+</table></div>
+<p>Model selection rule: only commercially usable licences enter the product.
+Research-only and non-commercial weights stay out, however good their demos look.</p>
+
+<h3 style="margin-top:1.4rem">How it will work from this website</h3>
+<div class=flow>
+<div><span class=step>STEP 1</span><b>You upload</b><span>One photo, a photo set, or a map place</span></div>
+<div><span class=step>STEP 2</span><b>TwinEarth.ai website</b><span>Checks the input and starts a job</span></div>
+<div><span class=step>STEP 3</span><b>GPU worker</b><span>AI depth, image-to-3D, or COLMAP plus splatting training</span></div>
+<div><span class=step>STEP 4</span><b>Compression</b><span>PLY becomes SOG or SPZ, mesh becomes optimised GLB</span></div>
+<div><span class=step>STEP 5</span><b>Fast delivery</b><span>Stored and served close to the viewer</span></div>
+<div><span class=step>STEP 6</span><b>Cinematic viewer</b><span>Orbit, zoom, lighting and download in the browser</span></div>
+</div>
+<p>The browser never carries the heavy model. A one-photo model takes a few
+GPU minutes and costs a few cents on per-second billing. A full multi-view
+scene takes roughly 15 to 40 GPU minutes. When nobody is using it, the GPU
+cost is zero.</p>
+
+<h3 style="margin-top:1.4rem">The three-phase roadmap</h3>
+<div class=grid>
+<div class="card phase"><span class=tag>Phase 1 · No GPU cost</span><h3>Make the Viewer Cinematic</h3>
+<ul><li>Upgrade the splat viewer with compressed SOG and SPZ support</li>
+<li>PBR materials, HDR lighting, ACES tone mapping and bloom</li>
+<li>AI depth estimation running in the browser</li>
+<li>Object cutout and background removal before generation</li>
+<li>City-scale map twin streaming</li></ul></div>
+<div class="card phase"><span class="tag blue">Phase 2 · GPU worker</span><h3>Bring the Heavy Models to the Website</h3>
+<ul><li>One photo to a true textured 3D object on the GPU</li>
+<li>Multi-view upload to COLMAP and Gaussian Splatting on the server</li>
+<li>Job status on the page, model opens in the viewer when ready</li>
+<li>Compression and fast delivery for phone viewing</li></ul></div>
+<div class="card phase"><span class="tag gold">Phase 3 · Advanced</span><h3>Speed, Real Data and Engine Export</h3>
+<ul><li>Fast feed-forward reconstruction preview beside full quality</li>
+<li>Retrain the ten route models on real measured capture data</li>
+<li>Game-engine export pack with PLY, SPZ and glTF</li>
+<li>Cloud engine streaming only for client demand</li></ul></div>
+</div>
+
+<div class=honest><h3>Honest limits, stated clearly</h3>
+<ul><li>One photo cannot measure the back of an object. A generative model estimates it, so it is labelled generated, never measured.</li>
+<li>True reconstruction needs overlapping multi-view photos. That is the COLMAP and Gaussian Splatting route.</li>
+<li>Dark-scene work follows the research direction: no brightening, no rendering metrics, point-cloud metrics only.</li>
+<li>Phase 2 needs a GPU worker account with billing. Until then, the Colab pipeline on this page is the working route.</li></ul></div>
+
+<div class=cta><a class=primary href="/web/viewer.html">Open the Live 3D Viewer</a>
+<a class=ghost href="#lowlightDemo">Try One Photo to 3D</a>
+<a class=ghost href="#colabGeneration">Open the Colab Pipeline</a></div>
 </section>
 <section class=card id=mapSection><span class=seclabel>Section 1 · Map Twin</span>
 <h2>Geospatial Twin Builder: Whole-world map</h2>
@@ -945,7 +1055,7 @@ model package export.</p>
 </main>
 <footer><span><b style="color:#fff">TwinEarth.ai</b> · Agentic Digital Twin Pipeline</span>
 <a href="#start">Start Here</a><a href="#mapSection">Map Twin</a><a href="#lowlight">Low-Light Research</a>
-<a href="/web/viewer.html">3D Viewer</a><a href="/docs">API Documentation</a>
+<a href="#engineRoadmap">3D Engine Plan</a><a href="/web/viewer.html">3D Viewer</a><a href="/docs">API Documentation</a>
 <span>Data: Esri World Imagery, AWS Terrain Tiles, OpenStreetMap contributors</span></footer>
 <button id=toTop aria-label="Back to top" onclick="scrollTo({top:0,behavior:'smooth'})">↑</button>
 <script>
