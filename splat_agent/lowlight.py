@@ -1,4 +1,4 @@
-"""Low light RGB / NIR routing and point cloud metrics for SplatAgent.
+"""Low light RGB / NIR routing and point cloud metrics for TwinEarth.ai.
 
 Built for the TwinEarth low light question:
 RGB is already strong in daylight, NIR may only help in low light,

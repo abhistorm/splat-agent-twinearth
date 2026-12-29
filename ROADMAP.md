@@ -1,4 +1,4 @@
-# SplatAgent Roadmap — from assignment to product
+# TwinEarth.ai Roadmap — from assignment to product
 
 ## Phase 1 — Platform core ✅
 - [x] Agentic pipeline: orchestrator, planner, QA gate, auto-troubleshooter

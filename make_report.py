@@ -106,7 +106,7 @@ story.append(P(
     "COLMAP structure-from-motion, training configuration, monitoring, "
     "quality evaluation, troubleshooting, iteration) is today a chain of "
     "manual, expert steps. This report proposes and partially implements "
-    "<b>SplatAgent</b>: a multi-agent system in which specialised agents own "
+    "<b>TwinEarth.ai</b>: a multi-agent system in which specialised agents own "
     "each stage, an orchestrator holds persistent job state and a decision "
     "log, known failures are repaired automatically, and a human is asked "
     "only when a retry budget is exhausted. The design is grounded in "
@@ -273,14 +273,14 @@ story.append(P(
     "explicit is deliberate: an agent system for digital twins must know "
     "which of its numbers are measured, which are estimated, and which are "
     "missing, because customers will make decisions on the twin. The same "
-    "discipline is built into SplatAgent's QA gate and decision log."))
+    "discipline is built into TwinEarth.ai's QA gate and decision log."))
 story.append(PageBreak())
 
 # ================================================================ PAGE 4
-story.append(P("3 &nbsp; The Agentic AI proposal: SplatAgent", h1))
+story.append(P("3 &nbsp; The Agentic AI proposal: TwinEarth.ai", h1))
 story.append(Image(str(RES / "architecture.png"), 178 * mm, 74 * mm))
 story.append(P(
-    "SplatAgent is a team of specialised agents coordinated by an "
+    "TwinEarth.ai is a team of specialised agents coordinated by an "
     "orchestrator with persistent, JSON-serialised job state. A working "
     "implementation accompanies this report; every behaviour described here "
     "exists in code and is covered by tests.", body))

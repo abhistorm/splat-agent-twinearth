@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SplatAgent CLI.
+"""TwinEarth.ai CLI.
 
 Examples:
   python cli.py plan --images 240 --megapixels 12 --vram 16 --scene aerial

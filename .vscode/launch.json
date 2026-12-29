@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "SplatAgent: Run Website (uvicorn)",
+      "name": "TwinEarth.ai: Run Website (uvicorn)",
       "type": "debugpy",
       "request": "launch",
       "module": "uvicorn",
@@ -11,7 +11,7 @@
       "console": "integratedTerminal"
     },
     {
-      "name": "SplatAgent: Run All Tests",
+      "name": "TwinEarth.ai: Run All Tests",
       "type": "debugpy",
       "request": "launch",
       "module": "unittest",
@@ -20,7 +20,7 @@
       "console": "integratedTerminal"
     },
     {
-      "name": "SplatAgent: CLI Plan Demo",
+      "name": "TwinEarth.ai: CLI Plan Demo",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/cli.py",

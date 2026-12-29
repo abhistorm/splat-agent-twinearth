@@ -28,7 +28,7 @@ from PIL import Image
 
 from .orthomosaic import hillshade
 
-USER_AGENT = "SplatAgent/0.3 (TwinEarth assignment; contact via GitHub abhistorm)"
+USER_AGENT = "TwinEarth.ai/0.3 ( contact via GitHub abhistorm)"
 SOURCES = {
     "satellite": "Esri World Imagery (Esri, Maxar, Earthstar Geographics)",
     "terrain": "AWS Terrain Tiles (Terrarium), SRTM/GMTED based",

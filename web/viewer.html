@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<title>SplatAgent Studio — Interactive 3D Gaussian Splat Viewer</title>
+<title>TwinEarth.ai Studio — Interactive 3D Gaussian Splat Viewer</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 :root{--ink:#e8eef4;--mut:#93a7b8;--acc:#2dd4bf;--panel:rgba(10,17,26,.78);--line:rgba(148,184,205,.22)}
@@ -40,7 +40,7 @@ body.embed #hint{display:none}body.embed #fileWrap{display:none}
 "three/addons/controls/OrbitControls.js":"/web/vendor/OrbitControls.js"}}</script>
 </head><body>
 <div id="hud" class="panel">
-<div class="eyebrow">SplatAgent Studio · TwinEarth</div>
+<div class="eyebrow">TwinEarth.ai Studio</div>
 <h1>Interactive 3D Splat Viewer</h1>
 <div class="sub">Gaussian splat preview with orbit, zoom and pan.
 Drag to orbit · scroll or pinch to zoom · right-drag to pan.</div>
@@ -260,12 +260,12 @@ $('shot').onclick = () => {
   renderer.render(scene, camera);
   const a = document.createElement('a');
   a.href = renderer.domElement.toDataURL('image/png');
-  a.download = 'splatagent-3d-view.png'; a.click();
+  a.download = 'twinearth-3d-view.png'; a.click();
 };
 $('dl').onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([plyText], {type:'model/ply'}));
-  a.download = 'splatagent-3d-model.ply'; a.click();
+  a.download = 'twinearth-3d-model.ply'; a.click();
 };
 $('file').onchange = async e => {
   if (e.target.files[0]) showPLY(await e.target.files[0].text(),
@@ -273,7 +273,7 @@ $('file').onchange = async e => {
 };
 // Live push from the dashboard: a freshly generated model replaces the scene.
 addEventListener('message', e => {
-  if (e.data && e.data.type === 'splatagent-ply' && e.data.ply)
+  if (e.data && e.data.type === 'twinearth-ply' && e.data.ply)
     showPLY(e.data.ply, e.data.label || 'Live generated model');
 });
 async function loadModel(){

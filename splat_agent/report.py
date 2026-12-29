@@ -29,7 +29,7 @@ def scene_report(job: dict, out_path: str | Path) -> str:
                                   f"· ${quote['usd']}"])
     story.append(Table(rows, colWidths=[55 * mm, 115 * mm]))
     story += [Spacer(1, 6 * mm),
-              Paragraph("Generated automatically by SplatAgent. Every number "
+              Paragraph("Generated automatically by TwinEarth.ai. Every number "
                         "traces to the job decision log.", ss["Normal"])]
     SimpleDocTemplate(str(out_path), pagesize=A4).build(story)
     return str(out_path)

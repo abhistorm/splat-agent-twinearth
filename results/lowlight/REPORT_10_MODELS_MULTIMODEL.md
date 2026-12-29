@@ -1,4 +1,4 @@
-# SplatAgent low light: 10 models + advanced multimodel + live LLM orchestrator
+# TwinEarth.ai low light: 10 models + advanced multimodel + live LLM orchestrator
 
 Date: 29 December 2026. Author: Abhinav Gupta.
 
@@ -59,7 +59,7 @@ decide, the LLM explains the decision in plain words, plans the next
 capture or retry, and drafts the update. It is guarded: it must use
 only context numbers, must call synthetic numbers synthetic, and cannot
 override point cloud metrics. It uses the free keyless Pollinations
-endpoint already present in SplatAgent, with a deterministic rules
+endpoint already present in TwinEarth.ai, with a deterministic rules
 fallback. Honest test today: the endpoint did not answer and the rules
 fallback replied, source rules, so a live LLM reply is NOT verified
 yet. The code is ready and the fallback works, live status must be

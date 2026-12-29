@@ -1,38 +1,38 @@
 # Phase 5 scale-out: API + GPU workers on Kubernetes
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: splatagent-api}
+metadata: {name: twinearth-api}
 spec:
   replicas: 2
-  selector: {matchLabels: {app: splatagent-api}}
+  selector: {matchLabels: {app: twinearth-api}}
   template:
-    metadata: {labels: {app: splatagent-api}}
+    metadata: {labels: {app: twinearth-api}}
     spec:
       containers:
         - name: api
-          image: splatagent:latest
+          image: twinearth:latest
           ports: [{containerPort: 8000}]
           readinessProbe:
             httpGet: {path: /health, port: 8000}
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: splatagent-api}
+metadata: {name: twinearth-api}
 spec:
-  selector: {app: splatagent-api}
+  selector: {app: twinearth-api}
   ports: [{port: 80, targetPort: 8000}]
 ---
 # GPU worker pool: one pod per training job, pulled from the queue
 apiVersion: batch/v1
 kind: Job
-metadata: {name: splatagent-train-example}
+metadata: {name: twinearth-train-example}
 spec:
   template:
     spec:
       restartPolicy: Never
       containers:
         - name: train
-          image: splatagent-gpu:latest   # CUDA + COLMAP + official 3DGS
+          image: twinearth-gpu:latest   # CUDA + COLMAP + official 3DGS
           resources:
             limits: {nvidia.com/gpu: 1}
           args: ["python", "-m", "splat_agent.worker"]

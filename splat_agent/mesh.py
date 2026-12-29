@@ -25,7 +25,7 @@ def heightfield_obj(image_path: str | Path, out_path: str | Path,
             c, d = index[(x, y + step)], index[(x + step, y + step)]
             faces += [(a, c, b), (b, c, d)]
     with open(out_path, "w") as f:
-        f.write("# SplatAgent heightfield mesh\n")
+        f.write("# TwinEarth.ai heightfield mesh\n")
         for v in verts:
             f.write(f"v {v[0]:.3f} {v[1]:.3f} {v[2]:.3f}\n")
         for a, b, c in faces:

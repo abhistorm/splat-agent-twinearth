@@ -1,4 +1,4 @@
-"""AI Agent: natural-language brain of the SplatAgent pipeline.
+"""AI Agent: natural-language brain of the TwinEarth.ai pipeline.
 
 Uses a free keyless LLM endpoint (Pollinations) so the agent can explain
 its decisions, answer questions about a build/upload, and suggest the
@@ -12,7 +12,7 @@ import json
 import urllib.request
 
 SYSTEM = (
-    "You are SplatAgent, an Agentic AI system that autonomously manages "
+    "You are TwinEarth.ai, an Agentic AI system that autonomously manages "
     "the 3D Gaussian Splatting pipeline for TwinEarth digital twins: "
     "data preparation, COLMAP/GLOMAP SfM, training configuration, GPU "
     "cost routing, quality prediction, troubleshooting, orthomosaic/DEM "
@@ -36,7 +36,7 @@ def ask_ai(question: str, context: dict | None = None,
      try:
         request = urllib.request.Request(
             "https://text.pollinations.ai/", data=payload,
-            headers={"User-Agent": "SplatAgent/0.4",
+            headers={"User-Agent": "TwinEarth.ai/0.4",
                      "Content-Type": "application/json"})
         with urllib.request.urlopen(request, timeout=min(timeout,18)) as response:
             answer = response.read().decode("utf-8", "replace").strip()

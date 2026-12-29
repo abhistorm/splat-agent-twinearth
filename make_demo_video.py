@@ -55,7 +55,7 @@ def fade(img, t, t0, t1):
 def frame(t: float) -> Image.Image:
     if t < 6:                                            # title
         img, d = canvas()
-        centre(d, "SplatAgent", 230, title_f, GREEN)
+        centre(d, "TwinEarth.ai", 230, title_f, GREEN)
         centre(d, "Agentic AI for 3D Gaussian Splatting", 330, h_f)
         centre(d, "From drone photos to a living digital twin — autonomously",
                410, body_f, DIM)
@@ -110,12 +110,12 @@ def frame(t: float) -> Image.Image:
     centre(d, "29 / 29 tests passing", 190, title_f, GREEN)
     centre(d, "Open on GitHub", 320, h_f)
     centre(d, "github.com/abhistorm/splat-agent-twinearth", 400, mono_f)
-    centre(d, "SplatAgent — digital twins, autonomously.", 500, body_f, DIM)
+    centre(d, "TwinEarth.ai — digital twins, autonomously.", 500, body_f, DIM)
     return fade(img, t, 42, DURATION + 1)
 
 
 def main():
-    out = RES / "splatagent_demo.mp4"
+    out = RES / "twinearth_demo.mp4"
     proc = subprocess.Popen(
         ["ffmpeg", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
          "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",

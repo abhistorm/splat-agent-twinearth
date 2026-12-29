@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: splatagent
+    name: twinearth
     runtime: python
     plan: free
     autoDeploy: true

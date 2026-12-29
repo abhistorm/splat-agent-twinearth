@@ -1,4 +1,4 @@
-# SplatAgent - one-command local run on Windows (PowerShell / VS Code terminal)
+# TwinEarth.ai - one-command local run on Windows (PowerShell / VS Code terminal)
 $ErrorActionPreference = "Stop"
 if (-not (Test-Path ".venv")) { python -m venv .venv }
 & .\.venv\Scripts\python.exe -m pip install -r requirements.txt httpx

@@ -1,13 +1,13 @@
-# SplatAgent — Agentic AI for the 3D Gaussian Splatting Pipeline
+# TwinEarth.ai — Agentic AI for the 3D Gaussian Splatting Pipeline
 
 Technical assignment submission for **TwinEarth.ai** (Software Development
 Intern/Staff — Agentic AI & intelligent geospatial applications).
-Built by **TwinEarth.**
+Built by **TwinEarth.ai**.
 
-**Live dashboard:** https://splatagent.vercel.app ·
-**API docs:** https://splatagent.vercel.app/docs ·
+**Live dashboard:** https://twinearth-ai.vercel.app ·
+**API docs:** https://twinearth-ai.vercel.app/docs ·
 **Mirror:** https://splatagent.onrender.com ·
-**Demo video:** `results/splatagent_demo.mp4` (50 s, with voiceover) ·
+**Demo video:** `results/twinearth_demo.mp4` (50 s, with voiceover) ·
 **Colab (official repo on free T4):** `run_official_3dgs_colab.ipynb`
 
 ## What it does
@@ -37,7 +37,7 @@ added/changed tiles re-stream).
 ### Official 3D Gaussian Splatting — Colab T4 (verified 12 Dec 2026)
 
 Tanks & Temples truck scene, 30,000 iterations, ~59 minutes on a free
-Tesla T4. All three metrics pass the SplatAgent QA publish gate
+Tesla T4. All three metrics pass the TwinEarth.ai QA publish gate
 (PSNR ≥ 24, SSIM ≥ 0.80, LPIPS ≤ 0.25).
 
 | Metric | Result | Gate |
@@ -83,7 +83,7 @@ AWS terrain DEM, OpenStreetMap buildings at real heights
 | TwinEarth | 46 | — | ~8 s |
 | Pilibhit (sparse area) | 0 | 102,400 | ~21 s |
 
-**59 unit tests passing** · Live platform: https://splatagent.vercel.app
+**59 unit tests passing** · Live platform: https://twinearth-ai.vercel.app
 
 ## Honest execution status
 
@@ -135,7 +135,7 @@ VS Code setup (local run, F5 debugging, tasks): see `VSCODE.md`.
 
 | Path | What it is |
 |---|---|
-| `Abhinav_Gupta_TwinEarth_Assignment.pdf` | 5-page report: official-repo setup & execution, CPU proof-of-concept results, agentic architecture, TwinEarth integration |
+| `TwinEarth_Assignment_Report.pdf` | 5-page report: official-repo setup & execution, CPU proof-of-concept results, agentic architecture, TwinEarth integration |
 | `splat_agent/` | Agents + platform: orchestrator, planner, SfM, QA, troubleshooter, cost, geo, orthomosaic/DEM, sharing, API |
 | `cli.py` | `plan` / `run --dry-run` / `diagnose <log>` commands |
 | `cpu_splat_poc.py` | Differentiable Gaussian Splatting trained for real on CPU |
@@ -200,7 +200,7 @@ uvicorn splat_agent.api:app --reload
 
 Then open <http://127.0.0.1:8000> for the dashboard and
 <http://127.0.0.1:8000/docs> for the API documentation. The live
-deployed version is at https://splatagent.vercel.app.
+deployed version is at https://twinearth-ai.vercel.app.
 
 ### 5. Use the CLI agents
 
@@ -252,9 +252,9 @@ pipeline is fully deterministic. Share-link signing uses
 
 ## Deployment
 
-- **Vercel** (live): https://splatagent.vercel.app (`api/index.py` serverless entry).
+- **Vercel** (live): https://twinearth-ai.vercel.app (`api/index.py` serverless entry).
 - **Render** (mirror): `render.yaml` blueprint, autoDeploy on push, health check `/health`.
-- **Docker**: `docker build -t splatagent . && docker run -p 8000:8000 splatagent`
+- **Docker**: `docker build -t twinearth . && docker run -p 8000:8000 twinearth`
 - **Colab**: official 3DGS pipeline on a free T4 — `run_official_3dgs_colab.ipynb`.
-- **Scale-out design**: `deploy/k8s/splatagent.yaml` (GPU workers),
+- **Scale-out design**: `deploy/k8s/twinearth.yaml` (GPU workers),
   `deploy/postgis.sql` (spatial catalogue), Prometheus `/metrics`.

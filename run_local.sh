@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SplatAgent - one-command local run on macOS/Linux
+# TwinEarth.ai - one-command local run on macOS/Linux
 set -e
 [ -d .venv ] || python3 -m venv .venv
 ./.venv/bin/python -m pip install -r requirements.txt httpx

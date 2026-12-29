@@ -1,4 +1,4 @@
-# SplatAgent in VS Code — step by step
+# TwinEarth.ai in VS Code — step by step
 
 ## 1. Code lao (ek baar)
 ```powershell
@@ -26,16 +26,16 @@ API docs: http://127.0.0.1:8000/docs
 ## 3. VS Code ke andar se (F5 wala tareeka)
 1. Python extension install karo (VS Code khud suggest karega).
 2. Upar wali ek command ek baar chala lo taaki `.venv` ban jaye.
-3. Left side **Run and Debug** (play icon) → **"SplatAgent: Run Website (uvicorn)"** → ▶ dabao.
-4. Tests ke liye: **"SplatAgent: Run All Tests"** ya Testing panel (flask icon).
-5. CLI demo: **"SplatAgent: CLI Plan Demo"**.
+3. Left side **Run and Debug** (play icon) → **"TwinEarth.ai: Run Website (uvicorn)"** → ▶ dabao.
+4. Tests ke liye: **"TwinEarth.ai: Run All Tests"** ya Testing panel (flask icon).
+5. CLI demo: **"TwinEarth.ai: CLI Plan Demo"**.
 
 ## 4. Teen jagah, teen kaam
 | Jagah | Link / tareeka | Kaam |
 |---|---|---|
 | **VS Code (local)** | `.\run_local.ps1` → http://127.0.0.1:8000 | Code likho, debug karo, tests chalao |
 | **GitHub** | https://github.com/abhistorm/splat-agent-twinearth | Code ka ghar — `git push` se update |
-| **Website (live)** | https://splatagent.vercel.app (+ Render mirror) | Duniya ko dikhao, evaluator ko bhejo |
+| **Website (live)** | https://twinearth-ai.vercel.app (+ Render mirror) | Duniya ko dikhao, evaluator ko bhejo |
 
 Local me kuch badlo → test karo → `git add -A; git commit -m "..."; git push`
 → GitHub update → website auto-deploy.

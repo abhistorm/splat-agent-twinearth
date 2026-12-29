@@ -24,7 +24,7 @@ def tileset_json(lat: float, lon: float, height_m: float, radius_m: float,
     dlat = radius_m / 111_320.0
     dlon = radius_m / (111_320.0 * math.cos(math.radians(lat)))
     return {
-        "asset": {"version": "1.1", "generator": "SplatAgent"},
+        "asset": {"version": "1.1", "generator": "TwinEarth.ai"},
         "geometricError": radius_m,
         "root": {
             "boundingVolume": {"region": [
@@ -92,7 +92,7 @@ def merge_tilesets(tilesets: list[dict]) -> dict:
              max(r[2] for r in regions), max(r[3] for r in regions),
              min(r[4] for r in regions), max(r[5] for r in regions)]
     return {
-        "asset": {"version": "1.1", "generator": "SplatAgent"},
+        "asset": {"version": "1.1", "generator": "TwinEarth.ai"},
         "geometricError": max(t.get("geometricError", 0) for t in tilesets),
         "root": {
             "boundingVolume": {"region": union},
