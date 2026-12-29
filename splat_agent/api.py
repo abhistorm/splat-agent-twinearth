@@ -20,7 +20,7 @@ from fastapi.responses import (FileResponse, HTMLResponse,
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import (ai_agent, cost, flightplan, geo, planner, predict,
+from . import (agent_chat, ai_agent, cost, flightplan, geo, planner, predict,
                photo3d, qa, realworld, sfm, sharing, troubleshooter,
                upload_agent)
 from .store import JobStore
@@ -343,6 +343,32 @@ class AskIn(BaseModel):
 def agent_ask(body: AskIn):
     """AI Agent: explain decisions / answer about the pipeline."""
     return ai_agent.ask_ai(body.question, body.context)
+
+
+class ChatIn(BaseModel):
+    message: str
+    llm: str = "hybrid"
+
+
+@app.post("/agent/chat")
+def agent_chat_endpoint(body: ChatIn):
+    """Agentic Chat: understand, plan, run tools, verify, repair, explain."""
+    return agent_chat.chat(body.message, body.llm)
+
+
+@app.get("/agent/knowledge")
+def agent_knowledge():
+    return {"knowledge_base": agent_chat.KNOWLEDGE_BASE,
+            "llm_options": agent_chat.LLM_OPTIONS}
+
+
+@app.get("/agent/models12")
+def agent_models12():
+    manifest = ROOT / "results" / "models12" / "manifest.json"
+    if not manifest.is_file():
+        from . import models12 as _m12
+        _m12.build_all(manifest.parent)
+    return json.loads(manifest.read_text())
 
 
 @app.post("/upload/analyze")
@@ -2276,10 +2302,16 @@ window.runStudioAll=async function(){
 </body></html>"""
 
 
+from .agent_ui import AGENT_SECTION as _AGENT_SECTION
+DASHBOARD = DASHBOARD.replace(
+    "<section class=card id=start>",
+    _AGENT_SECTION + "<section class=card id=start>", 1)
+
 # --- Separate page per feature under /home/ (29 Dec 2026) -----------------
 # slug -> (page title, main> section ids shown, element to scroll to, hero?)
 PAGES = {
-    "home": ("Home", ["start", "allFeatures", "workspace"], None, True),
+    "home": ("Home", ["agentChat", "start", "allFeatures", "workspace"], None, True),
+    "agent": ("Agentic AI Chat", ["agentChat"], None, False),
     "workspace": ("My Workspace", ["workspace"], None, False),
     "features": ("All Features", ["allFeatures"], None, False),
     "map": ("Map to 3D Twin", ["mapSection"], None, False),
@@ -2312,9 +2344,10 @@ ANCHOR_PAGES = {
     "allModels": "/home/models/", "colabGeneration": "/home/colab/",
     "aiModels": "/home/ai-models/", "depthAnything": "/home/depth/",
     "engineRoadmap": "/home/engine-plan/", "video30": "/home/video/",
-    "workspace": "/home/workspace/",
+    "workspace": "/home/workspace/", "agentChat": "/home/agent/",
+    "models12": "/home/agent/#models12",
 }
-NAV = [("home", "Home", "/home/"), ("map", "Explore · Map Twin",
+NAV = [("home", "Home", "/home/"), ("agent", "Agentic AI Chat", "/home/agent/"), ("map", "Explore · Map Twin",
         "/home/map/"), ("photo", "Photo to 3D", "/home/photo/"),
        ("viewer", "3D Viewer", "/web/viewer.html"),
        ("ai-models", "AI Studio · Models", "/home/ai-models/"),

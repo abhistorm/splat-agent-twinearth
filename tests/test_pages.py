@@ -19,7 +19,7 @@ class TestHomePages(unittest.TestCase):
         for path in ("/", "/home", "/home/"):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 200, path)
-            self.assertIn("main>#start,main>#allFeatures", r.text)
+            self.assertIn("main>#agentChat,main>#start,main>#allFeatures", r.text)
 
     def test_every_feature_page(self):
         for slug, (title, show, _focus, _hero) in PAGES.items():

@@ -1,0 +1,126 @@
+{
+ "count": 12,
+ "models": [
+  {
+   "slug": "plant-daylight",
+   "name": "Plant Daylight",
+   "note": "RGB route, full texture",
+   "vertices": 1884,
+   "faces": 3234,
+   "glb": "/results/models12/plant-daylight.glb",
+   "ply": "/results/models12/plant-daylight.ply",
+   "preview": "/results/models12/plant-daylight.jpg"
+  },
+  {
+   "slug": "plant-lowlight-halogen",
+   "name": "Plant Low-Light Halogen",
+   "note": "RGB + NIR fusion route",
+   "vertices": 1884,
+   "faces": 3234,
+   "glb": "/results/models12/plant-lowlight-halogen.glb",
+   "ply": "/results/models12/plant-lowlight-halogen.ply",
+   "preview": "/results/models12/plant-lowlight-halogen.jpg"
+  },
+  {
+   "slug": "plant-dark-led",
+   "name": "Plant Dark LED",
+   "note": "NIR-first route",
+   "vertices": 1884,
+   "faces": 3234,
+   "glb": "/results/models12/plant-dark-led.glb",
+   "ply": "/results/models12/plant-dark-led.ply",
+   "preview": "/results/models12/plant-dark-led.jpg"
+  },
+  {
+   "slug": "tree",
+   "name": "Tree",
+   "note": "Canopy volume and height",
+   "vertices": 738,
+   "faces": 1338,
+   "glb": "/results/models12/tree.glb",
+   "ply": "/results/models12/tree.ply",
+   "preview": "/results/models12/tree.jpg"
+  },
+  {
+   "slug": "building-day",
+   "name": "Building Day",
+   "note": "Height and footprint",
+   "vertices": 252,
+   "faces": 374,
+   "glb": "/results/models12/building-day.glb",
+   "ply": "/results/models12/building-day.ply",
+   "preview": "/results/models12/building-day.jpg"
+  },
+  {
+   "slug": "building-night-led",
+   "name": "Building Night LED",
+   "note": "Low-light route decision",
+   "vertices": 316,
+   "faces": 470,
+   "glb": "/results/models12/building-night-led.glb",
+   "ply": "/results/models12/building-night-led.ply",
+   "preview": "/results/models12/building-night-led.jpg"
+  },
+  {
+   "slug": "house",
+   "name": "House",
+   "note": "Roof, walls, plot",
+   "vertices": 252,
+   "faces": 442,
+   "glb": "/results/models12/house.glb",
+   "ply": "/results/models12/house.ply",
+   "preview": "/results/models12/house.jpg"
+  },
+  {
+   "slug": "field-crop",
+   "name": "Field Crop",
+   "note": "NDVI and crop rows",
+   "vertices": 1390,
+   "faces": 2466,
+   "glb": "/results/models12/field-crop.glb",
+   "ply": "/results/models12/field-crop.ply",
+   "preview": "/results/models12/field-crop.jpg"
+  },
+  {
+   "slug": "terrain",
+   "name": "Terrain",
+   "note": "DEM, slope, flood path",
+   "vertices": 676,
+   "faces": 1250,
+   "glb": "/results/models12/terrain.glb",
+   "ply": "/results/models12/terrain.ply",
+   "preview": "/results/models12/terrain.jpg"
+  },
+  {
+   "slug": "fruit-plate",
+   "name": "Fruit Plate",
+   "note": "One photo depth test object",
+   "vertices": 1174,
+   "faces": 2122,
+   "glb": "/results/models12/fruit-plate.glb",
+   "ply": "/results/models12/fruit-plate.ply",
+   "preview": "/results/models12/fruit-plate.jpg"
+  },
+  {
+   "slug": "chair-indoor",
+   "name": "Chair Indoor",
+   "note": "Indoor object model",
+   "vertices": 100,
+   "faces": 166,
+   "glb": "/results/models12/chair-indoor.glb",
+   "ply": "/results/models12/chair-indoor.ply",
+   "preview": "/results/models12/chair-indoor.jpg"
+  },
+  {
+   "slug": "street-night-halogen",
+   "name": "Street Night Halogen",
+   "note": "Street lights and buildings",
+   "vertices": 622,
+   "faces": 1034,
+   "glb": "/results/models12/street-night-halogen.glb",
+   "ply": "/results/models12/street-night-halogen.ply",
+   "preview": "/results/models12/street-night-halogen.jpg"
+  }
+ ],
+ "honesty": "Generated demonstration geometry. Photo or map place models the real object or place."
+}
