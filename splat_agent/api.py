@@ -564,7 +564,7 @@ footer{max-width:1180px;margin:auto;padding:1.4rem clamp(.75rem,3vw,1.25rem) 2.6
 </style></head><body>
 <div class=topbar><div class=topbar-in>
 <a class=brand href="#">TwinEarth<span>.ai</span></a>
-<nav><a href="#start">Start Here</a><a href="#mapSection">Map Twin</a><a href="#lowlight">Low-Light Research</a><a href="#lowlightDemo">Try Analysis</a><a href="/web/viewer.html">3D Viewer</a><a href="#colabGeneration">Colab</a></nav>
+<nav><a href="#start">Start Here</a><a href="#allFeatures">All Features</a><a href="#mapSection">Map Twin</a><a href="#lowlight">Low-Light Research</a><a href="#lowlightDemo">Try Analysis</a><a href="/web/viewer.html">3D Viewer</a><a href="#colabGeneration">Colab</a></nav>
 </div></div>
 <header><div class=hero><div>
 <div class=eyebrow>TwinEarth.ai Research Platform</div>
@@ -602,6 +602,29 @@ Ten models decide the best capture route, with honest evidence.</p>
 <div class=io><b>You give:</b> a dark photo, RGB and NIR pair, or a map place<br><b>You get:</b> converted images, 10 model outputs, 3D preview</div>
 <p><a class=dl href="#lowlight">Read the Research</a> <a class=dl href="#lowlightDemo">Try It Live</a></p></div>
 </div></section>
+<section class=card id=allFeatures><span class=seclabel>Everything · All Features</span>
+<h2>All TwinEarth.ai Features on One Page</h2>
+<p>Nothing is hidden. Every model, tool and download below is live on this page.
+Click any card to jump straight to it.</p>
+<div class=grid>
+<div class=card><h3>Whole-World Map Twin</h3><p>Search or click any place, build satellite orthomosaic, DEM, real buildings and 3D twin, download the complete ZIP.</p><a class=dl href="#mapSection">Open Map Twin</a></div>
+<div class=card><h3>All 10 Models on the Map</h3><p>Every map selection runs all ten low-light route models, 10 of 10 cards with votes and probabilities.</p><a class=dl href="#mapModels">Run on Map</a></div>
+<div class=card><h3>One Photo to 3D Model</h3><p>Advanced multi-cue depth turns one photo into a live 3D splat model with depth map and PLY download.</p><a class=dl href="#lowlightDemo">Create from One Photo</a></div>
+<div class=card><h3>Photo Set Pipeline Analysis</h3><p>Upload Agent checks sharpness, exposure, EXIF GPS and duplicates. Planner, SfM, Cost and QA agents plan reconstruction with GPU quote.</p><a class=dl href="#uploadSection">Analyse Photos</a></div>
+<div class=card><h3>Multi-View RGB + NIR Builder</h3><p>30 to 80 overlapping RGB views plus matching measured NIR views, pairing validation, Colab-ready ZIP, fused model in viewer, 30-view test model.</p><a class=dl href="#lowlightDemo">Build Multi-View Set</a></div>
+<div class=card><h3>Live 3D Studio Viewer</h3><p>Orbit, zoom, pan, Splat and Points modes, size control, auto-rotate, screenshot, fullscreen and PLY download.</p><a class=dl href="/web/viewer.html">Open 3D Viewer</a></div>
+<div class=card><h3>Low-Light RGB + NIR Research</h3><p>Real evidence, negative NIR result, halogen versus LED, COLMAP and Gaussian Splatting method, prior work, limitations.</p><a class=dl href="#lowlight">Read Research</a></div>
+<div class=card><h3>All 10 Route Models + Ensemble</h3><p>Logistic, Ridge, Naive Bayes, kNN, Decision Tree, Random Forest, Gradient Boosting, MLP, RBF Kernel Ridge, KMeans, plus stacking and soft-vote multimodel with LLM orchestrator.</p><a class=dl href="#allModels">See All 10 Models</a></div>
+<div class=card><h3>Converted Outputs</h3><p>RGB, measured NIR or labelled NIR proxy, RGB+NIR fusion, Retinex reflectance and illumination, NDVI, vegetation mask, texture map and point cloud, all downloadable.</p><a class=dl href="#lowlightDemo">Generate Outputs</a></div>
+<div class=card><h3>COLMAP / 3DGS Colab Pipeline</h3><p>NIR-first COLMAP poses, SuperPoint + LightGlue fallback, dense MVS, official Gaussian Splatting training, point-cloud metrics only.</p><a class=dl href="#colabGeneration">Open Colab Section</a></div>
+<div class=card><h3>Agents and Tools</h3><p>Research Assistant, Create Reconstruction Job, Pipeline Diagnostics, QA quality gate with PSNR SSIM LPIPS thresholds, flight plan, share links, 3D Tiles merge and diff, API.</p><a class=dl href="#moreTools">Open All Tools</a> <a class=dl href="/docs">API Docs</a></div>
+<div class=card><h3>30-Second Video</h3><p>TwinEarth.ai in 30 seconds: map twin, orthomosaic, live viewer, one-photo model and low-light ten models.</p><a class=dl href="#video30">Watch Video</a></div>
+</div>
+<div id=video30 style="margin-top:1.2rem"><h3>TwinEarth.ai — 30-Second Video</h3>
+<video controls preload="metadata" poster="/results/realworld/preview_3d_real.jpg" style="width:100%;max-width:960px;border-radius:14px;border:1px solid var(--line);background:#000">
+<source src="/results/twinearth_demo.mp4" type="video/mp4"></video>
+<p><a class=dl href="/results/twinearth_demo.mp4" download>Download 30-Second Video</a></p></div>
+</section>
 <section class=card id=mapSection><span class=seclabel>Section 1 · Map Twin</span>
 <h2>Geospatial Twin Builder: Whole-world map</h2>
 <div class=purpose><span><b>What this does:</b> builds a digital twin of any place</span><span><b>You give:</b> a map click or place name</span><span><b>You get:</b> satellite map, DEM, 3D model, ZIP</span></div>
@@ -668,15 +691,15 @@ reconstruction plan with a GPU quote and predicted quality.</p>
 <button id=modelBtn onclick=makeModel() style="font-weight:700"> Generate 3D Model</button>
 <div id=modelResult></div>
 <div id=uploadResult></div></section>
-<section class=card><span class=seclabel>Extra Tools</span>
-<h2>More Tools</h2><p>Optional helpers. Open only what you need, the main paths above are enough to start.</p>
-<details><summary>Research Assistant — ask questions about the pipeline</summary>
+<section class=card id=moreTools><span class=seclabel>All Tools</span>
+<h2>More Tools — All Open</h2><p>Research Assistant, reconstruction jobs and diagnostics are open below. QA thresholds, flight plan, share links and 3D Tiles tools are in the <a href="/docs">API documentation</a>.</p>
+<details open><summary>Research Assistant — ask questions about the pipeline</summary>
 <p>Ask about the pipeline, a build, your upload, or how to capture better
 photos. The AI answers using the latest build/upload context.</p>
 <div id=chatLog style="max-height:300px;overflow:auto"></div>
 <input id=chatInput placeholder="e.g. How do I capture photos for a good 3D model?" size=44>
 <button onclick=askAI()>Ask AI</button></details>
-<details style="margin-top:.7rem"><summary>Create a Reconstruction Job — plan config, cost and quality</summary>
+<details open style="margin-top:.7rem"><summary>Create a Reconstruction Job — plan config, cost and quality</summary>
 <input id=name value="TwinEarth example site" size=24>
 <select id=scene><option>aerial</option><option>outdoor</option><option>indoor</option></select>
 <label>images <input id=images type=number value=240 style="width:6rem"></label>
@@ -705,7 +728,7 @@ SfM agent chooses COLMAP vs GLOMAP and GPS-prior strength · Cost agent routes
 to the cheapest fitting GPU · QA predicts PSNR before training · Geo agent
 attaches footprint + 3D Tiles · Troubleshooter auto-fixes known failures.</p></div>
 </section>
-<section class=card><details><summary>Pipeline Diagnostics — paste a failed COLMAP or training log</summary>
+<section class=card><details open><summary>Pipeline Diagnostics — paste a failed COLMAP or training log</summary>
 <p>This is a helper tool, not an error: if a COLMAP / training run ever
 fails, paste its log here and the agent tells you the cause and the fix.</p>
 <textarea id=log rows=3 style="width:96%" placeholder="Paste a COLMAP / training log here… (example: ModuleNotFoundError: No module named 'diff_gaussian_rasterization')"></textarea>
@@ -836,6 +859,7 @@ metric, and that is reported rather than hidden.</p>
 <p class=note>Full table and charts: <a href="/results/lowlight/REPORT_10_MODELS_MULTIMODEL.md">ten-model report</a> ·
 <a href="/results/lowlight/results.csv">results.csv</a></p>
 
+<div id=allModels><h4 style="font-family:Inter,system-ui,sans-serif;color:#111827">All 10 Models and the Multimodel Ensemble (10 of 10)</h4><table><tr><th>Model</th><th>Accuracy</th><th>F1</th><th>AUC</th></tr><tr><td>01 Logistic Regression</td><td>80.17%</td><td>84.92%</td><td>0.867</td></tr><tr><td>02 Ridge Classifier</td><td>80.00%</td><td>84.85%</td><td>0.861</td></tr><tr><td>03 Gaussian Naive Bayes</td><td>78.58%</td><td>82.79%</td><td>0.852</td></tr><tr><td>04 kNN (k=21)</td><td>79.50%</td><td>84.39%</td><td>0.856</td></tr><tr><td>05 Decision Tree</td><td>78.75%</td><td>83.75%</td><td>0.839</td></tr><tr><td>06 Random Forest (60 trees)</td><td>80.25%</td><td>84.86%</td><td>0.861</td></tr><tr><td>07 Gradient Boosting</td><td>79.33%</td><td>84.12%</td><td>0.860</td></tr><tr><td>08 MLP Neural Net (32 hidden)</td><td>78.58%</td><td>83.60%</td><td>0.857</td></tr><tr><td>09 RBF Kernel Ridge</td><td>79.58%</td><td>84.44%</td><td>0.865</td></tr><tr><td>10 KMeans Regime Classifier</td><td>68.75%</td><td>80.38%</td><td>0.844</td></tr><tr><td>MULTIMODEL Stacking (all 10)</td><td>79.83%</td><td>84.59%</td><td>0.869</td></tr><tr><td>MULTIMODEL Soft Vote (all 10)</td><td>80.00%</td><td>84.58%</td><td>0.869</td></tr></table><p class=figcap>Table 3. Synthetic benchmark, 1,200 samples. Random Forest accuracy is highest; the multimodel ensemble AUC 0.869 is the best route ranking. Synthetic numbers validate the decision architecture, not the NIR hypothesis.</p></div>
 <h3 id=lowlightDemo>6 &nbsp; Interactive Analysis</h3>
 <p>Upload a capture. It is measured as captured, converted to RGB / NIR / fusion / Retinex /
 NDVI / point-cloud outputs, and all ten route models execute on that input. With RGB alone the
@@ -905,14 +929,14 @@ under halogen and LED, identical COLMAP settings per route, point-cloud metrics 
 normal-light reference. Prediction: NIR helps under halogen, not under LED. No architecture
 change until this theory test is clear.</p>
 
-<h3>8 &nbsp; Reproducibility</h3>
+<h3 id=colabGeneration>8 &nbsp; Reproducibility and Colab Generation</h3>
 <p>Colab GPU pipeline: paired <b>rgb/</b> and <b>nir/</b> multi-view ZIP → NIR-first COLMAP poses →
 optional SuperPoint + LightGlue matching → official 3DGS training → point-cloud metrics →
 model package export.</p>
 <p><a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/advanced_lowlight_colab.ipynb">Open Colab Notebook</a>
 <a class=dl href="/results/lowlight/advanced_lowlight_colab.ipynb" download>Download Notebook</a>
 <a class=dl href="https://colab.research.google.com/github/abhistorm/splat-agent-twinearth/blob/main/run_official_3dgs_colab.ipynb">Verified 3DGS Notebook</a></p>
-<details><summary>Ask the orchestrator</summary>
+<details open><summary>Ask the LLM Orchestrator</summary>
 <p class=note>Explains the route decision and plans the next capture. It cannot invent numbers; source is shown with every answer.</p>
 <input id=llQ placeholder="Why would NIR fail under LED?" size=44>
 <button type=button id=llAskBtn onclick="window.llAsk&&llAsk()">Ask</button>
