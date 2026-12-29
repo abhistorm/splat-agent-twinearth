@@ -14,8 +14,9 @@ import os
 import re
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import (FileResponse, HTMLResponse,
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
                                PlainTextResponse, Response)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -34,6 +35,48 @@ app = FastAPI(title="TwinEarth.ai", version=VERSION,
               description="Agentic AI orchestration for 3D Gaussian Splatting "
                           "and geospatial digital twins")
 store = JobStore(os.environ.get("SPLATAGENT_DB", "splatagent.db"))
+
+# Uploads are resized in the browser before they reach here. If a request
+# still arrives over the hosting payload limit, answer JSON (never plain
+# text) so the page can show a clear message instead of a JSON parse error.
+MAX_UPLOAD_BYTES = 4_400_000
+
+
+@app.middleware("http")
+async def _upload_payload_guard(request: Request, call_next):
+    if request.url.path.startswith("/upload/"):
+        length = request.headers.get("content-length")
+        if length and length.isdigit() and int(length) > MAX_UPLOAD_BYTES:
+            return JSONResponse(status_code=413, content={"detail":
+                "The photo was too large to upload. TwinEarth.ai resizes "
+                "photos automatically before upload; please try the same "
+                "photo once more, or choose a smaller JPG or PNG."})
+    return await call_next(request)
+
+
+@app.exception_handler(HTTPException)
+async def _http_exception_json(request: Request, exc: HTTPException):
+    detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
+    return JSONResponse(status_code=exc.status_code,
+                        content={"detail": detail})
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_json(request: Request, exc: RequestValidationError):
+    return JSONResponse(status_code=422, content={"detail":
+        "The request was incomplete. Please choose a clear JPG, PNG or "
+        "WebP photo and try again."})
+
+
+@app.exception_handler(Exception)
+async def _unhandled_json(request: Request, exc: Exception):
+    if request.url.path.startswith(("/upload/", "/agent/")):
+        return JSONResponse(status_code=500, content={"detail":
+            "TwinEarth.ai could not process that photo. Please try a "
+            "clear JPG or PNG photo once more."})
+    raise exc
+
+
 # Generated twins: /tmp on serverless (only writable path), results/ locally.
 GENERATED = Path(os.environ.get(
     "SPLATAGENT_GENERATED",
@@ -446,7 +489,12 @@ async def upload_analyze(files: list[UploadFile] = File(...),
         if len(data) > 25 * 1024 * 1024:
             raise HTTPException(422, f"{upload.filename} is over 25 MB")
         payload.append((upload.filename or "photo", data))
-    result = upload_agent.analyze_uploads(payload, scene_type)
+    try:
+        result = upload_agent.analyze_uploads(payload, scene_type)
+    except Exception as exc:
+        raise HTTPException(
+            422, "Those photos could not be read. Please try clear JPG "
+                 "or PNG photos.") from exc
     result["ai_summary"] = ai_agent.ask_ai(
         "Summarise this upload analysis for the user in 3 short lines "
         "and say the next step.",
@@ -522,8 +570,11 @@ async def upload_multiview_model(files: list[UploadFile] = File(...)):
         views.append((upload.filename or "view", data))
     try:
         result = photo3d.multiview_to_3d(views)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc))
+    except Exception as exc:
+        raise HTTPException(
+            422, str(exc) if isinstance(exc, ValueError) else
+            "Those photos could not be fused. Please try clear "
+            "overlapping JPG or PNG photos.") from exc
     return {
         "views": result["views"], "points": result["points"],
         "model_type": result["model_type"],
@@ -580,6 +631,69 @@ DASHBOARD = """<!doctype html><html lang=en><head><meta charset=utf-8>
 <link rel="stylesheet" href="/web/vendor/leaflet.css">
 <script src="/web/vendor/leaflet.js"></script>
 <script src="/web/vendor/jszip.min.js"></script>
+<script>
+// Large phone photos exceed the hosting request limit (~4.5 MB) and come
+// back as plain text "Request Entity Too Large" before the app runs; a
+// page that JSON-parses that shows "Unexpected token 'R'". So every photo
+// is resized in the browser first (aspect kept, max 1600px, JPEG, smaller
+// steps until under budget) and every response is parsed safely.
+window.shrinkPhotoForUpload=async function(f,maxBytes,maxDim){
+ maxBytes=maxBytes||900000; maxDim=maxDim||1600;
+ if(!f||(f.size<=maxBytes&&!/heic|heif/i.test((f.type||"")+" "+(f.name||""))))return f;
+ try{
+  let bmp=null,url=null;
+  if(window.createImageBitmap){
+   try{bmp=await createImageBitmap(f,{imageOrientation:"from-image"});}
+   catch(_){try{bmp=await createImageBitmap(f);}catch(__){bmp=null;}}}
+  if(!bmp){url=URL.createObjectURL(f);
+   bmp=await new Promise((res,rej)=>{const im=new Image();
+    im.onload=()=>res(im);im.onerror=rej;im.src=url;});}
+  const iw=bmp.naturalWidth||bmp.width,ih=bmp.naturalHeight||bmp.height;
+  if(!iw||!ih)throw new Error("undecodable");
+  const render=async(dim,q)=>{const sc=Math.min(1,dim/Math.max(iw,ih));
+   const c=document.createElement("canvas");
+   c.width=Math.max(1,Math.round(iw*sc));c.height=Math.max(1,Math.round(ih*sc));
+   const x=c.getContext("2d");x.fillStyle="#ffffff";
+   x.fillRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);
+   return await new Promise(res=>c.toBlob(res,"image/jpeg",q));};
+  const steps=[[maxDim,.82],[1400,.78],[1200,.72],[1000,.66],[800,.6],[640,.55]]
+   .filter((st,i,a)=>st[0]<=maxDim&&a.findIndex(o=>o[0]===st[0])===i);
+  let best=null;
+  for(const st of steps){
+   const blob=await render(st[0],st[1]);
+   if(blob&&(!best||blob.size<best.size))best=blob;
+   if(blob&&blob.size<=maxBytes)break;}
+  if(url)URL.revokeObjectURL(url);
+  if(bmp.close)bmp.close();
+  if(best&&best.size<f.size)
+   return new File([best],(f.name||"photo").replace(/\.[^.]+$/,"")+".jpg",
+                   {type:"image/jpeg"});
+ }catch(_){}
+ return f;};
+window.fetchJsonSafe=async function(url,opts){
+ let r;
+ try{r=await fetch(url,opts);}
+ catch(_){throw new Error("Could not reach the TwinEarth.ai server. "
+  +"Check your connection and try again.");}
+ const t=await r.text();let j=null;
+ try{j=JSON.parse(t);}catch(_){j=null;}
+ if(!r.ok){
+  let detail=j&&j.detail;
+  if(Array.isArray(detail))detail=detail.map(d=>d&&d.msg||"").filter(Boolean).join("; ");
+  if(detail&&typeof detail!=="string")detail="";
+  throw new Error(detail||(r.status===413
+   ?"The photo was too large to upload. Please try the same photo once more; TwinEarth.ai resizes it automatically before upload."
+   :(r.status>=502&&r.status<=504)
+   ?"The TwinEarth.ai server is busy right now. Please try again in a moment."
+   :"TwinEarth.ai could not complete that (HTTP "+r.status+"). Please try again."));}
+ if(!j)throw new Error("TwinEarth.ai returned an unreadable response. Please try again.");
+ return j;};
+window.cleanUploadError=function(e){
+ const m=String(e&&e.message?e.message:e||"");
+ if(/unexpected token|not valid json|request ent/i.test(m))
+  return "The photo was too large to upload. Please try the same photo once more; TwinEarth.ai resizes it automatically before upload.";
+ return m||"Something went wrong. Please try again.";};
+</script>
 <style>
 :root{--bg:#0a0f14;--panel:#101820;--panel2:#0d141c;--line:#223140;--ink:#e8eef4;--mut:#9aabb9;--acc:#2dd4bf;--acc2:#38bdf8;--gold:#d4a94e}
 *{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}html,body{max-width:100%;overflow-x:clip}body{font-family:Inter,ui-sans-system,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:radial-gradient(1000px 500px at 80% -10%,#12303a 0,transparent 60%),var(--bg);color:var(--ink);line-height:1.55}
@@ -1359,33 +1473,7 @@ needed. Cloud accounts, team sharing and GPU credits arrive in Phase 3.</p>
 <button id=toTop aria-label="Back to top" onclick="scrollTo({top:0,behavior:'smooth'})">↑</button>
 <script>
 const escLL=(s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
-// Large phone photos exceed the server request limit and come back as plain
-// text "Request Entity Too Large", which broke JSON parsing. Shrink in the
-// browser first: max 1600px, JPEG quality 0.82, retry smaller if still big.
-window.shrinkPhotoForUpload=async function(f,maxBytes,maxDim){
- maxBytes=maxBytes||900000;
- if(!f||(f.size<=maxBytes&&!/heic|heif/i.test((f.type||"")+" "+(f.name||""))))return f;
- try{
-  let bmp=null,url=null;
-  if(window.createImageBitmap){try{bmp=await createImageBitmap(f);}catch(_){bmp=null;}}
-  if(!bmp){url=URL.createObjectURL(f);bmp=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=url;});}
-  const iw=bmp.naturalWidth||bmp.width,ih=bmp.naturalHeight||bmp.height;
-  const render=async(maxDim,q)=>{const s=Math.min(1,maxDim/Math.max(iw,ih));
-   const c=document.createElement("canvas");c.width=Math.max(1,Math.round(iw*s));c.height=Math.max(1,Math.round(ih*s));
-   const x=c.getContext("2d");x.fillStyle="#ffffff";x.fillRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);
-   return await new Promise(res=>c.toBlob(res,"image/jpeg",q));};
-  let blob=await render(maxDim||1600,0.82);
-  if(blob&&blob.size>2500000)blob=await render(1200,0.7);
-  if(url)URL.revokeObjectURL(url);
-  if(blob&&blob.size<f.size)return new File([blob],(f.name||"photo").replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg"});
- }catch(_){}
- return f;};
-window.fetchJsonSafe=async function(url,opts){
- const r=await fetch(url,opts);const t=await r.text();let j=null;
- try{j=JSON.parse(t);}catch(_){j=null;}
- if(!r.ok)throw new Error((j&&j.detail)||(r.status===413?"The photo was too large and the server rejected it. Please try again; the photo will be resized automatically before upload.":"Server error HTTP "+r.status+". Please try again."));
- if(!j)throw new Error("The server returned an invalid response. Please try again.");
- return j;};
+// shrinkPhotoForUpload + fetchJsonSafe are defined in <head> above.
 const LL_MODELS=[["01 Logistic Regression",80.17,"Weighted sum, one straight decision line"], ["02 Ridge Classifier",80.00,"Linear with shrinkage, steady on noise"], ["03 Gaussian Naive Bayes",78.58,"Independent evidence, multiplies likelihoods"], ["04 kNN (k=21)",79.50,"21 most similar past captures"], ["05 Decision Tree",78.75,"Yes/no questions: light, halogen, texture, blur"], ["06 Random Forest (60 trees)",80.25,"60 trees vote together"], ["07 Gradient Boosting",79.33,"Trees fix the last tree's errors"], ["08 MLP Neural Net (32 hidden)",78.58,"Curved feature combinations"], ["09 RBF Kernel Ridge",79.58,"700 anchor captures in kernel space"], ["10 KMeans Regime Classifier",68.75,"One of 24 regimes, its success rate"]];
 const LL_STYLE=[[1,0,0,0,0],[.92,.02,-.1,.1,0],[.85,.18,.3,-.2,.1],[.95,-.05,.2,.2,0],[1.1,-.1,.4,.3,.2],[1.02,.03,.15,.1,.05],[1.05,-.02,.1,.15,.1],[.97,.06,.35,-.1,.15],[.99,0,.2,.05,.05],[.7,.35,-.2,-.3,-.1]];
 const LL_ROUTES=["RGB","NIR","RGB+NIR"];
@@ -1527,7 +1615,7 @@ async function llConvert(c,source,file,token,nirCanvas){
    try{const vf=document.getElementById('llViewer');if(vf&&vf.contentWindow)vf.contentWindow.postMessage({type:'twinearth-ply',ply:serverPly,label:'Server model from your photo — single-image relief preview'},'*');window.__llServerPushed=true;}catch(_){}
    const serverUrl=URL.createObjectURL(new Blob([serverPly],{type:'model/ply'}));
    document.getElementById('llServerModel').innerHTML='<div class=card><h3>9. Server 3D model ready</h3><img src="'+j.preview_url+'" alt="Server 3D model preview"><p>'+j.points.toLocaleString()+' points · '+escLL(j.model_type)+'</p><p>'+escLL(j.ai_summary)+'</p><a class=dl href="/web/viewer.html?uploaded=1" target=_blank> Open interactive 3D</a> <a class=dl href="'+serverUrl+'" download="twinearth-photo-3d-model.ply"> Download 3D Model (.ply)</a></div>';
-  }catch(err){const el=document.getElementById('llServerModel');if(el)el.innerHTML='<p> Server-side 3D model generation failed: '+escLL(err.message)+' The browser point cloud above remains available.</p>';}
+  }catch(err){const el=document.getElementById('llServerModel');if(el)el.innerHTML='<p> Server-side 3D model generation failed: '+escLL(window.cleanUploadError(err))+' The browser point cloud above remains available.</p>';}
  }else{document.getElementById('llServerModel').innerHTML='<p> Browser point cloud generated for sample or map input. A measured photograph also triggers server-side 3D generation.</p>';}
 }
 function llStatsFromCanvas(c,source,file,token,nirCanvas){
@@ -1560,7 +1648,7 @@ window.onePhotoModel=async function(){
    +'<a class=dl href="/web/viewer.html?uploaded=1" target=_blank>Open Full-Screen 3D Viewer</a> <a class=dl href="'+url+'" download="twinearth-1photo-3d-model.ply">Download PLY</a></div></div>'
    +'<p><b>The model has loaded in the Live 3D Studio Viewer below</b> — Drag to orbit and pinch or scroll to zoom.</p>';
   document.getElementById('llViewer').scrollIntoView({behavior:'smooth',block:'center'});
- }catch(e){out.innerHTML='<p>Model generation failed: '+escLL(e.message)+'. Please try a JPG or PNG photo.</p>';}};
+ }catch(e){out.innerHTML='<p>Model generation failed: '+escLL(window.cleanUploadError(e))+'. Please try a JPG or PNG photo.</p>';}};
 
 let llToken=0,llObjectUrl=null;
 function llRunImage(){
@@ -1587,7 +1675,7 @@ function llRunImage(){
    else llStatsFromCanvas(c,'selected image '+file.name+' ('+iw+'x'+ih+')',file,token);
    if(status)status.textContent=' Result generated from selected image: '+file.name;
    out.scrollIntoView({behavior:'smooth',block:'nearest'});
-  }catch(err){out.innerHTML='<p> Model run failed: '+escLL(err.message)+'</p>';}};
+  }catch(err){out.innerHTML='<p> Model run failed: '+escLL(window.cleanUploadError(err))+'</p>';}};
  img.src=llObjectUrl;}
 function llRunSample(){
  llToken++;const st=document.getElementById('llStatus');if(st)st.textContent='Executing synthetic sample';
@@ -1608,7 +1696,7 @@ function llRunSample(){
   x.fillStyle='#2b1d12';x.fillRect(120,195,80,40);
   document.getElementById('llPreview').innerHTML='<p><b>Sample input:</b> synthetic dark plant generated in-browser; not a measured capture</p><img src="'+c.toDataURL()+'" alt="Synthetic dark plant sample" style="max-width:320px">';
   llStatsFromCanvas(c,'synthetic dark plant sample (not a real capture)');
- }catch(err){out.innerHTML='<p> Sample run failed: '+escLL(err.message)+'</p>';}}
+ }catch(err){out.innerHTML='<p> Sample run failed: '+escLL(window.cleanUploadError(err))+'</p>';}}
 async function llRunMap(mapLat,mapLon,mapName,scrollToResult){
  const token=++llToken;
  document.getElementById('llResult').innerHTML='<p> Map input received. Executing all ten models.…</p>';
@@ -1695,12 +1783,11 @@ async function llAsk(){
  const q=document.getElementById('llQ').value.trim();if(!q)return;
  const ans=document.getElementById('llAnswer');
  ans.innerHTML='<p><span class=spin></span> LLM orchestrator is thinking…</p>';
- try{const r=await fetch('/agent/ask',{method:'POST',headers:{'Content-Type':'application/json'},
+ try{const j=await window.fetchJsonSafe('/agent/ask',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({question:'Low light multimodel context: '+q,context:window.llContext||null})});
-  const j=await r.json();
   ans.innerHTML='<div class=job><b> LLM orchestrator:</b> '+escLL(j.answer)+
    '<br><span style="color:var(--mut)">Source: '+(j.source==='rules'?' TwinEarth.ai rules':' TwinEarth.ai backend')+'</span></div>';
- }catch(err){ans.innerHTML='<p> Orchestrator unreachable: '+escLL(err.message)+'</p>';}}
+ }catch(err){ans.innerHTML='<p> Orchestrator unreachable: '+escLL(window.cleanUploadError(err))+'</p>';}}
 
 async function llColmapZip(){const d=window.llColmap;if(!d){alert('Run an image first');return;}
  const zip=new JSZip();const blob=async c=>await (await fetch(c.toDataURL('image/png'))).blob();
@@ -1787,7 +1874,7 @@ async function llMultiModel(){
    +'<p><b>This model has loaded in the Live 3D Studio Viewer above</b> — Drag to orbit and pinch or scroll to zoom.</p>'
    +'<a class=dl href="/web/viewer.html?uploaded=1" target=_blank>Open Full-Screen 3D Viewer</a> '
    +'<a class=dl href="'+url+'" download="twinearth-multiview-model.ply">Download PLY</a></div>';
- }catch(e){out.innerHTML='<p>Model generation failed: '+escLL(e.message)+'</p>';}}
+ }catch(e){out.innerHTML='<p>Model generation failed: '+escLL(window.cleanUploadError(e))+'</p>';}}
 async function llMulti30Test(){
  const out=document.getElementById('llMultiModelOut');
  out.innerHTML='<p><span class=spin></span> Loading the 30-view test model in the viewer…</p>';
@@ -1802,7 +1889,7 @@ async function llMulti30Test(){
    +'This is a synthetic test, not a measured capture. A true COLMAP/3DGS model is generated through the Colab pipeline.</p>'
    +'<a class=dl href="/web/viewer.html?uploaded=1" target=_blank>Open Full-Screen 3D Viewer</a> '
    +'<a class=dl href="'+url+'" download="twinearth-multiview30-test-model.ply">Download PLY</a></div>';
- }catch(e){out.innerHTML='<p>The 30-view model could not be loaded: '+escLL(e.message)+'</p>';}}
+ }catch(e){out.innerHTML='<p>The 30-view model could not be loaded: '+escLL(window.cleanUploadError(e))+'</p>';}}
 window.llMultiModel=llMultiModel;window.llMulti30Test=llMulti30Test;
 window.llMultiValidate=llMultiValidate;window.llMultiZip=llMultiZip;
 window.llColmapZip=llColmapZip;window.llRunImage=llRunImage;window.llRunSample=llRunSample;
@@ -1835,9 +1922,8 @@ try{
  L.control.layers({'Satellite':satellite,'Street':street,'Terrain':terrain,'Dark':dark}).addTo(map);
  map.on('click',async e=>{
   select(e.latlng.lat,e.latlng.lng,'Selected place');
-  try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat='+
+  try{const j=await window.fetchJsonSafe('https://nominatim.openstreetmap.org/reverse?format=json&lat='+
     e.latlng.lat+'&lon='+e.latlng.lng);
-   const j=await r.json();
    if(j.name||j.display_name)select(e.latlng.lat,e.latlng.lng,
     (j.name||j.display_name.split(',')[0]));}catch(_){}});
 }catch(err){
@@ -1869,9 +1955,8 @@ $('areaZoom').onchange=function(){drawBox();if(sel&&window.llRunMap)window.llRun
 async function searchPlace(){
  const q=$('placeSearch').value.trim(); if(!q)return;
  $('twinStatus').textContent=' Searching…';
- try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+
+ try{const j=await window.fetchJsonSafe('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+
    encodeURIComponent(q));
-  const j=await r.json();
   if(!j.length){$('twinStatus').textContent=' Place not found — try another name.';return;}
   const lat=+j[0].lat,lon=+j[0].lon;
   if(map)map.setView([lat,lon],15); select(lat,lon,j[0].display_name.split(',')[0]);
@@ -1905,13 +1990,11 @@ async function buildTwin(){
  $('twinResult').style.display='none';
  try{
   const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),55000);
-  const r=await fetch('/realworld/build',{method:'POST',signal:ctrl.signal,
+  const j=await window.fetchJsonSafe('/realworld/build',{method:'POST',signal:ctrl.signal,
    headers:{'Content-Type':'application/json'},
    body:JSON.stringify({lat:sel.lat,lon:sel.lon,name:sel.name,
     zoom:+$('areaZoom').value})});
   clearTimeout(timer);
-  const j=await r.json();
-  if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
   $('twinTitle').textContent=' '+j.name+' — 2D/3D twin ready!';
   $('twinMeta').textContent=j.width_m+'×'+j.depth_m+' m area · elevation '+
    j.elevation_min_m+'–'+j.elevation_max_m+' m · '+j.buildings+
@@ -1942,7 +2025,7 @@ async function buildTwin(){
  }catch(err){
   $('twinStatus').textContent=err.name==='AbortError'
    ?' That took too long — press Build once more; the second run is served from cache.'
-   :' Build failed: '+err.message+' — please try again.';
+   :' Build failed: '+window.cleanUploadError(err)+' — please try again.';
  }finally{btn.disabled=false;}}
 let lastContext=null;
 async function uploadPhotos(){
@@ -1952,7 +2035,12 @@ async function uploadPhotos(){
  $('uploadResult').innerHTML='<p><span class=spin></span>  Upload Agent is inspecting '+input.files.length+' photos…</p>';
  try{
   const form=new FormData();
-  for(const f of input.files)form.append('files',await window.shrinkPhotoForUpload(f,3000000));
+  const n=input.files.length;
+  const per=n===1?3000000:Math.max(80000,Math.min(400000,Math.floor(3400000/n)));
+  let total=0;
+  for(const f of input.files){const small=await window.shrinkPhotoForUpload(f,per,n===1?1600:1200);
+   total+=small.size;form.append('files',small);}
+  if(total>3800000)throw new Error('Those photos are still too large together. Please upload fewer photos at a time.');
   form.append('scene_type',$('uploadScene').value);
   const j=await window.fetchJsonSafe('/upload/analyze',{method:'POST',body:form});
   lastContext={kept:j.kept,rejected:j.rejected,centre:j.centre};
@@ -1968,7 +2056,7 @@ async function uploadPhotos(){
    encodeURIComponent(JSON.stringify(j,null,2))+'"> Download Analysis Report (.json)</a>';
   $('uploadResult').innerHTML=html;
  }catch(err){
-  $('uploadResult').innerHTML='<p> Upload failed: '+esc(err.message)+'</p>';
+  $('uploadResult').innerHTML='<p> Upload failed: '+esc(window.cleanUploadError(err))+'</p>';
  }finally{btn.disabled=false;}}
 async function makeModel(){
  const input=$('uploadFiles');
@@ -1977,7 +2065,7 @@ async function makeModel(){
  $('modelResult').innerHTML='<p><span class=spin></span>  Agent is building the 3D model from your photo…</p>';
  try{
   const form=new FormData();
-  for(const f of input.files)form.append('files',await window.shrinkPhotoForUpload(f));
+  form.append('files',await window.shrinkPhotoForUpload(input.files[0]));
   const j=await window.fetchJsonSafe('/upload/model',{method:'POST',body:form});
   const bytes=Uint8Array.from(atob(j.ply_gzip_b64),c=>c.charCodeAt(0));
   const ply=await new Response(new Blob([bytes]).stream()
@@ -1990,7 +2078,7 @@ async function makeModel(){
    '<br><a class=dl href="/web/viewer.html?uploaded=1" target=_blank> Open Interactive 3D Viewer</a> '+
    '<a class=dl download="photo-3d-model.ply" href="'+blobUrl+'"> Download 3D Model (.ply)</a>';
  }catch(err){
-  $('modelResult').innerHTML='<p> Model failed: '+esc(err.message)+'</p>';
+  $('modelResult').innerHTML='<p> Model failed: '+esc(window.cleanUploadError(err))+'</p>';
  }finally{btn.disabled=false;}}
 async function askAI(){
  const q=$('chatInput').value.trim(); if(!q)return;
@@ -1998,13 +2086,12 @@ async function askAI(){
  $('chatLog').innerHTML+='<div class=job><b>You:</b> '+esc(q)+'</div>';
  $('chatLog').innerHTML+='<div class=job id=aiWait><span class=spin></span> AI is thinking…</div>';
  try{
-  const r=await fetch('/agent/ask',{method:'POST',
+  const j=await window.fetchJsonSafe('/agent/ask',{method:'POST',
    headers:{'Content-Type':'application/json'},
    body:JSON.stringify({question:q,context:lastContext})});
-  const j=await r.json();
   $('aiWait').outerHTML='<div class=job><b> TwinEarth.ai Assistant:</b> '+esc(j.answer)+'</div>';
  }catch(err){
-  $('aiWait').outerHTML='<div class=job> AI unreachable: '+esc(err.message)+'</div>';
+  $('aiWait').outerHTML='<div class=job> AI unreachable: '+esc(window.cleanUploadError(err))+'</div>';
  }
  $('chatLog').scrollTop=$('chatLog').scrollHeight;}
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')askAI();});
@@ -2016,10 +2103,8 @@ async function create(){
   gps_accuracy_m:+$('gps').value,has_rtk:$('rtk').checked};
  $('out').innerHTML='<p><span class=spin></span> Agents are planning…</p>';
  try{
-  const r=await fetch('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
+  const j=await window.fetchJsonSafe('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify(body)});
-  const j=await r.json();
-  if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
   const q=j.metrics.quote||{}, rec=q.recommended||{};
   const sfm=j.metrics.sfm||{}, qual=j.metrics.predicted_quality||{};
   let html='<h3> '+esc(j.name)+' — job planned</h3>';
@@ -2038,20 +2123,21 @@ async function create(){
    esc(sfm.engine||'-')+' · quote: $'+(rec.usd??'-')+' on '+
    esc(rec.gpu||'-')+'</div>'+$('jobs').innerHTML;
  }catch(err){
-  $('out').innerHTML='<p> Job failed: '+esc(err.message)+'</p>';
+  $('out').innerHTML='<p> Job failed: '+esc(window.cleanUploadError(err))+'</p>';
  }}
 async function diagnose(){
  const log=$('log').value.trim();
  if(!log){$('diagResult').innerHTML='<p> Paste an error log in the box above first — or try this example: <code>ModuleNotFoundError: diff_gaussian_rasterization</code></p>';return;}
  $('diagResult').innerHTML='<p><span class=spin></span> Diagnosing…</p>';
- const r=await fetch('/diagnose',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({log})});
- const j=await r.json();
+ let j;
+ try{j=await window.fetchJsonSafe('/diagnose',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({log})});}
+ catch(err){$('diagResult').innerHTML='<p> '+esc(window.cleanUploadError(err))+'</p>';return;}
  $('diagResult').innerHTML=j.problem==='unknown'
   ?'<p> This error is not in the known list of the agent — send the full log and it will be escalated to a human.</p>'
   :'<p> <b>Problem:</b> '+esc(j.problem)+'</p><p> <b>Fix:</b> '+esc(j.action)+
    '</p><p>↩ <b>Retry stage:</b> '+esc(j.retry_stage||'-')+'</p>';}
-async function load(){const jobs=await(await fetch('/jobs')).json();
+async function load(){let jobs=[];try{jobs=await window.fetchJsonSafe('/jobs');}catch(_){return;}
  $('jobs').innerHTML=jobs.slice(0,8).map(j=>
  `<div class=job><b>${esc(j.name)}</b> · ${esc(j.scene_type)} · stage: ${esc(j.stage)}
   · SfM: ${esc(j.metrics.sfm?.engine??'-')} · quote: $${j.metrics.quote?.recommended?.usd??'-'}
@@ -2146,7 +2232,7 @@ var tfMod=null, pipes={};
 var escS=(typeof escLL==='function')?escLL:function(x){return String(x).replace(/[&<>\"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c];});};
 function out(k){return document.getElementById('studioOut-'+k);}
 function busy(k,msg){var o=out(k);o.innerHTML='<p><span class=spin></span> '+msg+'</p>';o.scrollIntoView({behavior:'smooth',block:'nearest'});}
-function fail(k,e){var o=out(k);o.innerHTML='<p>Could not run: '+escS(e&&e.message?e.message:e)+'. Try Chrome on Android or desktop, or press Run again.</p>';o.scrollIntoView({behavior:'smooth',block:'nearest'});}
+function fail(k,e){var o=out(k);o.innerHTML='<p>Could not run: '+escS(window.cleanUploadError(e))+'. Try Chrome on Android or desktop, or press Run again.</p>';o.scrollIntoView({behavior:'smooth',block:'nearest'});}
 async function photo(){
  var inp=document.getElementById('studioFile');
  var f=inp.files&&inp.files[0];
@@ -2322,7 +2408,7 @@ async function runRoutes(f){
    +'<a class=dl href="/web/viewer.html?uploaded=1" target=_blank>Open Full-Screen 3D</a>';
   pushViewer(ply,'3D model from your photo, 10 route models decision '+LL_ROUTES[best]);
  }catch(e){
-  document.getElementById('routes3d').innerHTML='<p>3D model generation failed: '+escS(e&&e.message?e.message:e)
+  document.getElementById('routes3d').innerHTML='<p>3D model generation failed: '+escS(window.cleanUploadError(e))
    +'. The 10 model votes and converted photos above are still valid. Press Run All 10 Models again.</p>';
  }
 }
@@ -2368,10 +2454,9 @@ async function runDino(f){
 }
 async function runLlm(){
  busy('llm','LLM orchestrator is thinking…');
- var r=await fetch('/agent/ask',{method:'POST',headers:{'Content-Type':'application/json'},
+ var j=await window.fetchJsonSafe('/agent/ask',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({question:'Explain the TwinEarth.ai model decision and the next capture step in plain words.',
    context:window.llContext||null})});
- var j=await r.json();
  out('llm').innerHTML='<p>'+escS(j.answer)+'</p><p style="color:var(--mut)">Source: '
   +(j.source==='rules'?'TwinEarth.ai rules':'TwinEarth.ai backend')+'</p>';
 }
@@ -2399,8 +2484,8 @@ window.runStudioAll=async function(){
 (function(){
  const $=id=>document.getElementById(id);
  // Live stats from real backend only
- fetch('/jobs').then(r=>r.json()).then(j=>{if($('statJobs'))$('statJobs').textContent=Array.isArray(j)?j.length:'—';}).catch(()=>{if($('statJobs'))$('statJobs').textContent='—';});
- fetch('/health').then(r=>r.json()).then(j=>{if($('statApi'))$('statApi').textContent=j.status==='ok'?'Online':'—';}).catch(()=>{if($('statApi'))$('statApi').textContent='Offline';});
+ window.fetchJsonSafe('/jobs').then(j=>{if($('statJobs'))$('statJobs').textContent=Array.isArray(j)?j.length:'—';}).catch(()=>{if($('statJobs'))$('statJobs').textContent='—';});
+ window.fetchJsonSafe('/health').then(j=>{if($('statApi'))$('statApi').textContent=j.status==='ok'?'Online':'—';}).catch(()=>{if($('statApi'))$('statApi').textContent='Offline';});
  if($('statModels'))$('statModels').textContent=document.querySelectorAll('#aiModels .badge.live').length+' live rows';
  // Feature category filter
  document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{

@@ -388,7 +388,8 @@ def repair(text, known_shift=None):
 
 
 # --- Tool 7: free-form 3D builder: jo bolo, wahi bane -----------------------
-BUILD_SUGGESTIONS = ["Ek school banao ped aur car ke saath",
+BUILD_SUGGESTIONS = ["Chocolate birthday cake banao candles ke saath",
+                     "Ek school banao ped aur car ke saath",
                      "Red helicopter banao",
                      "Village banao nadi aur pul ke saath",
                      "Castle on a mountain near a lake",
@@ -417,20 +418,28 @@ def models12(text):
                           "or place."])
 
 
-def _build_reply(spec, understood, plan_steps):
+def _build_reply(spec, understood, plan_steps, confidence=95):
+    # Confidence never blocks completion: even at 70 percent the model
+    # is built and delivered, with refinement offered, never a stop.
+    note = ""
+    if confidence <= 75:
+        note = (" Confidence 70 percent hai kyunki ye naam mere ready "
+                "models me nahi tha, phir bhi model pura bana diya hai, "
+                "rukna nahi hai. Bolo to rang, size ya parts badal kar "
+                "aur sahi kar dunga.")
     return _reply("live_builder",
                   f"Samajh gaya: {understood}. Wahi bana raha hun live, "
                   "selected model nahi. I choose realistic proportions "
                   "myself, you fill nothing. Rotate it below and "
                   "download GLB or PLY. Phir bolo to badal bhi dunga, "
-                  "jaise isko red kar do, ya aur ped add karo.",
+                  "jaise isko red kar do, ya aur ped add karo." + note,
                   _plan(*plan_steps),
-                  {"spec": spec, "pre_made": False},
+                  {"spec": spec, "pre_made": False, "completed": True},
                   actions=["run_live_builder"],
                   suggestions=["Isko red kar do", "Aur ped add karo",
                                "Ek aur variation banao",
                                "Import image and make 3D model"],
-                  confidence=95,
+                  confidence=confidence,
                   limits=["Detailed generated interpretation of your "
                           "words, not a measured scan. Your photo or "
                           "map place models the real object or place."])
@@ -483,11 +492,16 @@ def build3d_chat(text):
              "Generating detailed geometry live"])
     spec = {"type": "scene", "description": text, "objects": objects,
             "label": freeform.describe_objects(objects)}
+    # Unknown things build at honest 70 percent confidence and still
+    # complete. Confidence is information, never a gate.
+    confidence = 70 if any(o["kind"] == "generic" for o in objects) else 95
     return _build_reply(
         spec, freeform.describe_objects(objects),
         ["Understood your words: " + freeform.describe_objects(objects),
          "Planned the scene layout myself",
-         "Generating every described object live"])
+         "Generating every described object live",
+         "Confidence shown honestly, completion not blocked"],
+        confidence=confidence)
 
 
 def llm_info(text):
@@ -848,7 +862,9 @@ def _modify_build(spec, text):
     return _build_reply(
         new_spec, freeform.describe_objects(objects) + f" ({changed})",
         ["Remembered your described scene", "Applied your change: " + changed,
-         "Regenerating live"])
+         "Regenerating live"],
+        confidence=70 if any(o["kind"] == "generic" for o in objects)
+        else 95)
 
 
 def _followup(text, history):
@@ -992,11 +1008,24 @@ def chat(message: str, llm: str = "backend", history=None) -> dict:
         result["llm_route"] = llm
         return _finish(result, started, fn.__name__)
     # Just naming a thing also builds it: "castle on a mountain near a
-    # lake", "ek bada mandir", "red helicopter". Questions still answer.
+    # lake", "ek bada mandir", "red helicopter", "cake", and even a
+    # thing with no ready model. Unknown names used to fall through to
+    # a general answer at 70 percent confidence and stop there with no
+    # model. Now they build at honest 70 percent and complete.
+    # Questions and greetings still answer in words.
     if not re.search(r"\b(kya|what|how|kyun|kyu|why|kahan|kaha|where|"
-                     r"batao|bata|explain|samjhao)\b|\?", text.lower()):
+                     r"batao|bata|explain|samjhao)\b|\?", text.lower()) \
+            and not re.fullmatch(
+                r"(hi|hello|hey|namaste|namaskar|thanks|thank you|"
+                r"dhanyavaad|shukriya|ok|okay|haan|ha|yes|no|nahi|"
+                r"good morning|good evening|good night)[.! ]*",
+                text.lower().strip()):
         objects = freeform.parse_description(text)
-        if objects and objects[0]["kind"] != "generic":
+        vague = (not objects) or all(
+            o["kind"] == "generic" and o["label"] in (
+                "description", "something", "anything", "model", "scene")
+            for o in objects)
+        if objects and not vague:
             result = build3d_chat(text)
             result["llm_route"] = llm
             return _finish(result, started, "build3d_chat")

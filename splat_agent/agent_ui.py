@@ -233,13 +233,12 @@ function ask(text){
  text=(text||input.value||'').trim();if(!text)return;
  msg(text,'me');input.value='';
  var wait=msg('Understanding, planning and running my tools…','ai');
- fetch('/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+ window.fetchJsonSafe('/agent/chat',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({message:text,history:agHistory})})
-  .then(function(r){return r.json()})
   .then(function(r){wait.textContent=r.answer||'Done.';showOut(r);setChips(r.suggestions);
    agHistory.push({intent:r.intent,data:r.data});agHistory=agHistory.slice(-8);
    agSession.push({q:text,a:r.answer,intent:r.intent,confidence:r.confidence})})
-  .catch(function(e){wait.textContent='Something failed: '+e+'. Please try again.'});
+  .catch(function(e){wait.textContent='Something failed: '+window.cleanUploadError(e)+' Please try again.'});
 }
 document.getElementById('agSend').onclick=function(){ask()};
 input.addEventListener('keydown',function(e){if(e.key==='Enter')ask()});
@@ -278,22 +277,38 @@ var drop=document.getElementById('agDrop'),files=document.getElementById('agFile
 ['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('over')})});
 drop.addEventListener('drop',function(e){runImport(e.dataTransfer.files)});
 files.addEventListener('change',function(){runImport(files.files)});
-function runImport(list){
+async function runImport(list){
  if(!list||!list.length)return;
- impOut.innerHTML='<p class=status><span class=spin></span> Checking quality, choosing configuration, building your 3D model…</p>';
- var fd=new FormData();for(var i=0;i<list.length;i++)fd.append('files',list[i]);
- fetch(list.length>1?'/upload/multiview-model':'/upload/model',{method:'POST',body:fd})
-  .then(function(r){return r.json()})
-  .then(function(r){
-    if(r.detail)throw new Error(r.detail);
-    impOut.innerHTML='<h3>Your 3D model is ready</h3><p>'+esc(r.ai_summary||'')
+ var chosen=Array.prototype.slice.call(list);
+ var before=chosen.reduce(function(a,f){return a+f.size},0);
+ impOut.innerHTML='<p class=status><span class=spin></span> Preparing your photo'
+  +(chosen.length>1?'s':'')+' ('+Math.round(before/1024)+' KB) — resizing large '
+  +'photos automatically, then building your 3D model…</p>';
+ try{
+  // Resize in the browser first: a raw phone photo can exceed the hosting
+  // upload limit and come back as plain text, not JSON. Budget the whole
+  // batch so many photos together also stay safely under the limit.
+  var n=chosen.length;
+  var per=n===1?900000:Math.max(70000,Math.min(350000,Math.floor(3200000/n)));
+  var fd=new FormData(),total=0;
+  for(var i=0;i<n;i++){
+   var small=await window.shrinkPhotoForUpload(chosen[i],per,n===1?1600:1200);
+   total+=small.size;fd.append('files',small);}
+  if(total>3800000)throw new Error('Those photos are still too large together. '
+   +'Please import fewer photos at a time.');
+  impOut.innerHTML='<p class=status><span class=spin></span> Photo ready ('
+   +Math.round(total/1024)+' KB). Checking quality, choosing configuration, '
+   +'building your 3D model…</p>';
+  var r=await window.fetchJsonSafe(
+   n>1?'/upload/multiview-model':'/upload/model',{method:'POST',body:fd});
+  impOut.innerHTML='<h3>Your 3D model is ready</h3><p>'+esc(r.ai_summary||'')
       +'</p><p>Points: '+r.points+(r.views?' · Views fused: '+r.views:'')+'</p>'
       +'<div class=grid><div class=card><h3>Model preview</h3><img src="'+r.preview_url+'"></div>'
       +(r.depth_url?'<div class=card><h3>AI depth</h3><img src="'+r.depth_url+'"></div>':'')+'</div>'
       +'<p><button type=button id=agPly>Download PLY Model</button> '
       +'<a class=dl href="/home/colab/">Full COLMAP + 3DGS in Colab</a></p>'
       +'<p class=status>One photo is a 3D relief preview. True 360 reconstruction needs overlapping photos from all sides through the Colab GPU pipeline.</p>';
-    document.getElementById('agPly').onclick=function(){
+  document.getElementById('agPly').onclick=function(){
       var bin=atob(r.ply_gzip_b64),bytes=new Uint8Array(bin.length);
       for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
       function save(blob,name){var a=document.createElement('a');
@@ -303,14 +318,16 @@ function runImport(list){
           .blob().then(function(b){save(b,'twinearth-model.ply')})
           .catch(function(){save(new Blob([bytes]),'twinearth-model.ply.gz')});
       }else save(new Blob([bytes]),'twinearth-model.ply.gz');
-    };
-    msg('Your model is ready below the import box. Ask me: light is too much, fix parameters.','ai');
-  })
-  .catch(function(e){impOut.innerHTML='<p class=status>Import failed: '+esc(e.message)+'. Try a clear JPG or PNG photo.</p>'});
+  };
+  msg('Your model is ready below the import box. Ask me: light is too much, fix parameters.','ai');
+ }catch(e){
+  impOut.innerHTML='<p class=status>Import could not finish: '
+   +esc(window.cleanUploadError(e))+' Try a clear JPG or PNG photo.</p>';
+ }
 }
 
 /* Knowledge base */
-fetch('/agent/knowledge').then(function(r){return r.json()}).then(function(r){
+window.fetchJsonSafe('/agent/knowledge').then(function(r){
  document.getElementById('agKnowledge').innerHTML=r.knowledge_base.map(function(k){
   return '<p><b>'+esc(k.tool)+'</b> — '+esc(k.does)+' <a href="'+k.where+'">Open</a></p>'}).join('');
 }).catch(function(){});
@@ -440,9 +457,8 @@ function runLiveBuilder(spec){
  st.innerHTML='<span class=spin></span> Building exactly what you said: '
    +esc(label)+'. TwinEarth.ai is choosing realistic proportions itself…';
  document.getElementById('liveBuilder').scrollIntoView({behavior:'smooth',block:'center'});
- fetch('/agent/build3d',{method:'POST',headers:{'Content-Type':'application/json'},
+ window.fetchJsonSafe('/agent/build3d',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify(body)})
-  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));return j})})
   .then(function(r){
    st.textContent='Ready. Built from your words: '+(r.label||label)+'. Fresh variation every time.';
    var glbUrl=URL.createObjectURL(b64Blob(r.glb_b64,'model/gltf-binary'));
@@ -464,7 +480,7 @@ function runLiveBuilder(spec){
     +'<p class=status>'+esc(r.honesty)+'</p>';
    openModel({name:r.label||('Advanced '+label),glb:glbUrl,vertices:r.vertices,faces:r.faces});
   })
-  .catch(function(e){st.textContent='Could not generate: '+e.message});
+  .catch(function(e){st.textContent='Could not generate: '+window.cleanUploadError(e)});
 }
 document.querySelectorAll('#lbGrid button').forEach(function(b){
  b.onclick=function(){runLiveBuilder(b.getAttribute('data-lbtype'))};
